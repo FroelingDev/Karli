@@ -1,0 +1,498 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karli Hedgehog</title>
+<style>
+  .wrap { display: flex; flex-direction: column; gap: 14px; font-family: var(--font-sans); }
+  .stage {
+    display: flex; gap: 20px; align-items: center; flex-wrap: wrap;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px;
+  }
+  .stage svg.main { width: 300px; max-width: 100%; height: auto; cursor: pointer; flex: 0 0 auto; }
+  .info { flex: 1 1 220px; min-width: 0; }
+  .info .kicker { font-size: 12px; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: .06em; }
+  .info h2 { margin: 4px 0 6px; font-size: 22px; }
+  .info .trigger { font-family: var(--font-mono); font-size: 12px; background: var(--secondary); color: var(--secondary-foreground); padding: 2px 6px; border-radius: 6px; display: inline-block; margin-bottom: 8px; }
+  .info p { margin: 0; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button {
+    font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+  }
+  .chips button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  .chips button.tour { margin-left: auto; }
+  .sizes { display: flex; align-items: flex-end; gap: 22px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .sizes figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .sizes figcaption { font-size: 11px; color: var(--muted-foreground); font-family: var(--font-mono); }
+  .hint { font-size: 12px; color: var(--muted-foreground); }
+
+  /* ---------- character ---------- */
+  .karli { overflow: visible; --aura: #7fe3cf; --gx: 0px; --gy: 0px; }
+  .karli * { transform-box: fill-box; }
+  .karli .rig { transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out infinite; }
+  .karli .standing { transform-origin: 50% 100%; animation: bob 3.2s ease-in-out infinite; }
+  .karli .pupils { transform: translate(var(--gx), var(--gy)); transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+  .karli .eyes-open { transform-origin: center; transition: transform .08s; }
+  .karli.blink .eyes-open { transform: scaleY(.08); }
+  .karli .eyes-scale { transform-origin: center; transition: transform .3s; }
+  .karli .nose { transform-origin: center; animation: sniff 3.6s ease-in-out infinite; }
+  .karli .earL { transform-origin: 70% 80%; animation: flick 7s ease-in-out infinite; }
+  .karli .earR { transform-origin: 30% 80%; animation: flick 9s ease-in-out infinite 2s; }
+  .karli .quills { transform-origin: 50% 60%; transition: transform .25s; }
+  .karli .pawL, .karli .pawR { transition: transform .35s cubic-bezier(.3,1.4,.5,1); transform-origin: center; }
+  .karli .glasses { transform-origin: 50% 50%; transition: transform .4s cubic-bezier(.3,1.4,.5,1); }
+  .karli .aura-stop { stop-color: var(--aura); transition: stop-color .5s; }
+  .karli .sparkle { transform-origin: 100px 115px; transform-box: view-box; animation: orbit 9s linear infinite; }
+  .karli .sparkle.s2 { animation-duration: 12s; animation-direction: reverse; }
+
+  .karli .eyes-happy, .karli .eyes-x, .karli .eyes-closed,
+  .karli .m-o, .karli .m-hmm, .karli .m-grin, .karli .m-flat, .karli .m-talk,
+  .karli .ov, .karli .ball { display: none; }
+
+  /* idle is the default */
+
+  /* listening */
+  .karli[data-state="listening"] { --aura: #8fdcff; }
+  .karli[data-state="listening"] .eyes-scale { transform: scale(1.14); }
+  .karli[data-state="listening"] .m-smile { display: none; }
+  .karli[data-state="listening"] .m-o { display: inline; }
+  .karli[data-state="listening"] .pawR { transform: translate(22px, -54px) rotate(-20deg); }
+  .karli[data-state="listening"] .earR { animation: none; transform: rotate(14deg) scale(1.12); }
+  .karli[data-state="listening"] .ov-rings { display: inline; }
+  .karli[data-state="listening"] .pupils { transform: translate(0, 0); }
+
+  /* thinking */
+  .karli[data-state="thinking"] { --aura: #f0a6ff; }
+  .karli[data-state="thinking"] .standing { animation: lean 3.2s ease-in-out infinite; }
+  .karli[data-state="thinking"] .pupils { animation: glance 3s ease-in-out infinite; }
+  .karli[data-state="thinking"] .m-smile { display: none; }
+  .karli[data-state="thinking"] .m-hmm { display: inline; }
+  .karli[data-state="thinking"] .pawR { transform: translate(-22px, -14px); }
+  .karli[data-state="thinking"] .ov-think { display: inline; }
+  .karli[data-state="thinking"] .sparkle { animation-duration: 4s; }
+
+  /* working */
+  .karli[data-state="working"] { --aura: #ffd27a; }
+  .karli[data-state="working"] .pupils { transform: translate(0, 4px); }
+  .karli[data-state="working"] .ov-laptop, .karli[data-state="working"] .ov-spinner { display: inline; }
+  .karli[data-state="working"] .pawL { transform: translate(14px, 4px); animation: tapL .32s ease-in-out infinite; }
+  .karli[data-state="working"] .pawR { transform: translate(-14px, 4px); animation: tapR .32s ease-in-out infinite .16s; }
+  .karli[data-state="working"] .m-smile { display: none; }
+  .karli[data-state="working"] .m-hmm { display: inline; }
+  .karli[data-state="working"] .glint { animation: glint 2.4s ease-in-out infinite; }
+
+  /* speaking */
+  .karli[data-state="speaking"] { --aura: #9ff5cf; }
+  .karli[data-state="speaking"] .m-smile { display: none; }
+  .karli[data-state="speaking"] .m-talk { display: inline; }
+  .karli[data-state="speaking"] .m-talk ellipse { transform-origin: center; animation: talk 1.6s steps(1) infinite; }
+  .karli[data-state="speaking"] .pawR { animation: gesture 3.4s ease-in-out infinite; }
+  .karli[data-state="speaking"] .standing { animation: nod 1.7s ease-in-out infinite; }
+  .karli[data-state="speaking"] .cheeks { opacity: .85; }
+
+  /* happy */
+  .karli[data-state="happy"] { --aura: #ffb3c7; }
+  .karli[data-state="happy"] .standing { animation: hop .55s cubic-bezier(.3,0,.4,1) infinite; }
+  .karli[data-state="happy"] .eyes-open { display: none; }
+  .karli[data-state="happy"] .eyes-happy { display: inline; }
+  .karli[data-state="happy"] .m-smile { display: none; }
+  .karli[data-state="happy"] .m-grin { display: inline; }
+  .karli[data-state="happy"] .pawL { transform: translate(-6px, -40px) rotate(-25deg); animation: wiggle .3s ease-in-out infinite; }
+  .karli[data-state="happy"] .pawR { transform: translate(6px, -40px) rotate(25deg); animation: wiggle .3s ease-in-out infinite .15s; }
+  .karli[data-state="happy"] .ov-hearts { display: inline; }
+  .karli[data-state="happy"] .cheeks { opacity: .9; }
+
+  /* error */
+  .karli[data-state="error"] { --aura: #ff7b7b; }
+  .karli[data-state="error"] .standing { animation: shake .6s ease-in-out 1; }
+  .karli[data-state="error"] .quills { transform: scale(1.07); animation: bristle .12s linear 6; }
+  .karli[data-state="error"] .eyes-open { display: none; }
+  .karli[data-state="error"] .eyes-x { display: inline; }
+  .karli[data-state="error"] .m-smile { display: none; }
+  .karli[data-state="error"] .m-flat { display: inline; }
+  .karli[data-state="error"] .glasses { transform: rotate(7deg) translate(0, 2px); }
+  .karli[data-state="error"] .ov-alert { display: inline; }
+  .karli[data-state="error"] .cheeks { opacity: .2; }
+
+  /* connecting: curled-up rolling ball */
+  .karli[data-state="connecting"] { --aura: #c7c2ff; }
+  .karli[data-state="connecting"] .standing { display: none; }
+  .karli[data-state="connecting"] .ball { display: inline; }
+  .karli .ball .spin { transform-origin: center; animation: roll 1.1s linear infinite; }
+  .karli .ball .bounce { transform-origin: 50% 100%; animation: squash .55s ease-in-out infinite alternate; }
+
+  /* sleeping */
+  .karli[data-state="sleeping"] { --aura: #a9a3e6; }
+  .karli[data-state="sleeping"] .rig { animation-duration: 5s; }
+  .karli[data-state="sleeping"] .standing { animation: none; transform: translateY(3px); }
+  .karli[data-state="sleeping"] .eyes-open { display: none; }
+  .karli[data-state="sleeping"] .eyes-closed { display: inline; }
+  .karli[data-state="sleeping"] .glasses { transform: translate(0, 9px) rotate(-5deg); }
+  .karli[data-state="sleeping"] .pawL { transform: translate(14px, -4px); }
+  .karli[data-state="sleeping"] .pawR { transform: translate(-14px, -4px); }
+  .karli[data-state="sleeping"] .ov-zzz { display: inline; }
+  .karli[data-state="sleeping"] .nose { animation-duration: 5s; }
+  .karli[data-state="sleeping"] .sparkle { display: none; }
+
+  /* overlays */
+  .ov-think circle { animation: dot 1.8s ease-in-out infinite; opacity: 0; }
+  .ov-think circle:nth-child(2) { animation-delay: .3s; }
+  .ov-think circle:nth-child(3) { animation-delay: .6s; }
+  .ov-spinner g { transform-origin: center; animation: roll 1s linear infinite; }
+  .ov-hearts path { animation: heart 1.6s ease-out infinite; opacity: 0; transform-origin: center; }
+  .ov-hearts path:nth-child(2) { animation-delay: .8s; }
+  .ov-rings path { animation: ring 1.4s ease-out infinite; opacity: 0; transform-origin: center; }
+  .ov-rings path:nth-child(2), .ov-rings path:nth-child(4) { animation-delay: .5s; }
+  .ov-zzz text { animation: zzz 3s ease-in-out infinite; opacity: 0; }
+  .ov-zzz text:nth-child(2) { animation-delay: 1s; }
+  .ov-zzz text:nth-child(3) { animation-delay: 2s; }
+  .ov-alert { animation: pop .35s cubic-bezier(.3,1.6,.5,1); transform-origin: center; }
+
+  @keyframes breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.025,1.03); } }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+  @keyframes lean { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(-6deg) translateY(-1px); } }
+  @keyframes nod { 0%,100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(1.5px) rotate(1.2deg); } 60% { transform: translateY(-1px) rotate(-.8deg); } }
+  @keyframes sniff { 0%,78%,100% { transform: scale(1); } 81% { transform: scale(1.18, .9); } 84% { transform: scale(1); } 87% { transform: scale(1.15, .92); } 90% { transform: scale(1); } }
+  @keyframes flick { 0%,88%,100% { transform: rotate(0); } 91% { transform: rotate(-12deg); } 94% { transform: rotate(6deg); } }
+  @keyframes glance { 0%,40% { transform: translate(-3px,-4px); } 50%,90% { transform: translate(3px,-4px); } 100% { transform: translate(-3px,-4px); } }
+  @keyframes tapL { 0%,100% { transform: translate(14px, 4px); } 50% { transform: translate(14px, 7px); } }
+  @keyframes tapR { 0%,100% { transform: translate(-14px, 4px); } 50% { transform: translate(-14px, 7px); } }
+  @keyframes glint { 0%,70%,100% { opacity: .9; } 80% { opacity: 0; } }
+  @keyframes talk { 0% { transform: scaleY(.35); } 12% { transform: scaleY(1); } 22% { transform: scaleY(.5); } 34% { transform: scaleY(.9); } 46% { transform: scaleY(.25); } 60% { transform: scaleY(.8); } 72% { transform: scaleY(.4); } 84% { transform: scaleY(.15); } }
+  @keyframes gesture { 0%,55%,100% { transform: translate(0,0) rotate(0); } 18%,38% { transform: translate(10px,-26px) rotate(-18deg); } }
+  @keyframes hop { 0%,100% { transform: translateY(0) scale(1.04,.96); } 45% { transform: translateY(-16px) scale(.97,1.04); } }
+  @keyframes wiggle { 0%,100% { rotate: -8deg; } 50% { rotate: 8deg; } }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 15% { transform: translateX(-7px); } 30% { transform: translateX(6px); } 45% { transform: translateX(-5px); } 60% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+  @keyframes bristle { 0% { transform: scale(1.07) rotate(-1deg); } 50% { transform: scale(1.09) rotate(1deg); } 100% { transform: scale(1.07) rotate(0); } }
+  @keyframes roll { to { transform: rotate(360deg); } }
+  @keyframes squash { from { transform: scale(1.05,.94); } to { transform: scale(.97,1.03) translateY(-6px); } }
+  @keyframes orbit { to { transform: rotate(360deg); } }
+  @keyframes dot { 0% { opacity: 0; transform: translateY(4px); } 25%,70% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+  @keyframes heart { 0% { opacity: 0; transform: translateY(8px) scale(.5); } 20% { opacity: 1; transform: translateY(0) scale(1.1); } 100% { opacity: 0; transform: translateY(-34px) scale(.9); } }
+  @keyframes ring { 0% { opacity: .9; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.35); } }
+  @keyframes zzz { 0% { opacity: 0; transform: translate(0,6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(10px,-22px); } }
+  @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .karli *, .karli { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage">
+    <svg class="karli main" id="main" data-state="idle" viewBox="0 0 200 210" role="img" aria-label="Karli the hedgehog"></svg>
+    <div class="info">
+      <div class="kicker">Karli · default character</div>
+      <h2 id="s-name">Idle</h2>
+      <div class="trigger" id="s-trigger">activity: Ready</div>
+      <p id="s-desc"></p>
+      <p class="hint" style="margin-top:10px">Click Karli to pet it.</p>
+    </div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="sizes" id="sizes"></div>
+</div>
+
+<template id="karli-art"><svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="auraG" cx="50%" cy="50%" r="50%">
+      <stop class="aura-stop" offset="0%" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="faceG" cx="45%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#FFF6EA"/>
+      <stop offset="100%" stop-color="#F6DDBF"/>
+    </radialGradient>
+    <radialGradient id="bellyG" cx="45%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#FFF3E2"/>
+      <stop offset="100%" stop-color="#F1D3B0"/>
+    </radialGradient>
+  </defs>
+
+  <circle class="aura" cx="100" cy="118" r="92" fill="url(#auraG)"/>
+  <g class="sparkle"><path d="M28 70 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#fff6c9" stroke="#e8c45a" stroke-width=".8"/></g>
+  <g class="sparkle s2"><path d="M168 150 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6z" fill="#e6fffa" stroke="#5fcab4" stroke-width=".8"/></g>
+
+  <ellipse cx="100" cy="196" rx="46" ry="6" fill="#000" opacity=".12"/>
+
+  <g class="rig">
+    <!-- ===== standing Karli ===== -->
+    <g class="standing">
+      <g class="quills">
+        <path data-q="back" fill="#5E3920" stroke="#33200F" stroke-width="3" stroke-linejoin="round"/>
+        <path data-q="mid" fill="#8E5530"/>
+        <path data-q="front" fill="#B5743F"/>
+        <!-- little highlight strokes -->
+        <g stroke="#E2A86C" stroke-width="2.2" stroke-linecap="round" opacity=".8">
+          <path d="M70 52 l-5 -8"/><path d="M100 42 l0 -9"/><path d="M130 52 l5 -8"/><path d="M52 78 l-8 -4"/><path d="M148 78 l8 -4"/>
+        </g>
+        <!-- curl on top -->
+        <path d="M98 40 q-3 -11 6 -13 q7 -1 6 5 q-1 4 -5 3" fill="none" stroke="#33200F" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M98 40 q-3 -11 6 -13 q7 -1 6 5 q-1 4 -5 3" fill="none" stroke="#B5743F" stroke-width="3" stroke-linecap="round"/>
+      </g>
+
+      <!-- ears -->
+      <g class="earL"><circle cx="58" cy="82" r="12" fill="#C98B5B" stroke="#33200F" stroke-width="2.5"/><circle cx="59" cy="83" r="6.5" fill="#FFB3B8"/></g>
+      <g class="earR"><circle cx="142" cy="82" r="12" fill="#C98B5B" stroke="#33200F" stroke-width="2.5"/><circle cx="141" cy="83" r="6.5" fill="#FFB3B8"/></g>
+
+      <!-- belly + face silhouette (outline pass, then fill pass) -->
+      <g fill="#33200F" stroke="#33200F" stroke-width="5" stroke-linejoin="round">
+        <ellipse cx="100" cy="160" rx="37" ry="28"/>
+        <ellipse cx="100" cy="117" rx="51" ry="42"/>
+      </g>
+      <ellipse cx="100" cy="160" rx="37" ry="28" fill="url(#bellyG)"/>
+      <ellipse cx="100" cy="117" rx="51" ry="42" fill="url(#faceG)"/>
+      <!-- widow's peak of quills into the forehead -->
+      <path d="M80 76 Q92 80 100 93 Q108 80 120 76 Q110 72 100 72 Q90 72 80 76Z" fill="#8E5530" stroke="#33200F" stroke-width="2" stroke-linejoin="round"/>
+
+      <!-- feet -->
+      <g fill="#E3A978" stroke="#33200F" stroke-width="2.5">
+        <ellipse cx="82" cy="188" rx="12" ry="7"/>
+        <ellipse cx="118" cy="188" rx="12" ry="7"/>
+      </g>
+      <g stroke="#B97A4A" stroke-width="1.4" stroke-linecap="round">
+        <path d="M78 186 v4"/><path d="M83 185 v5"/><path d="M88 186 v4"/>
+        <path d="M112 186 v4"/><path d="M117 185 v5"/><path d="M122 186 v4"/>
+      </g>
+
+      <!-- cheeks -->
+      <g class="cheeks" fill="#FF8FA3" opacity=".55" style="transition: opacity .3s">
+        <ellipse cx="63" cy="136" rx="9" ry="5.5"/>
+        <ellipse cx="137" cy="136" rx="9" ry="5.5"/>
+      </g>
+
+      <!-- eyes -->
+      <g class="eyes-scale">
+        <g class="eyes-open">
+          <g class="pupils">
+            <ellipse cx="82" cy="113" rx="7.5" ry="9" fill="#24160C"/>
+            <ellipse cx="118" cy="113" rx="7.5" ry="9" fill="#24160C"/>
+            <circle cx="79.2" cy="109.2" r="2.8" fill="#fff"/>
+            <circle cx="115.2" cy="109.2" r="2.8" fill="#fff"/>
+            <circle cx="84.6" cy="116.6" r="1.2" fill="#fff"/>
+            <circle cx="120.6" cy="116.6" r="1.2" fill="#fff"/>
+          </g>
+        </g>
+      </g>
+      <g class="eyes-happy" fill="none" stroke="#24160C" stroke-width="3.4" stroke-linecap="round">
+        <path d="M74 116 Q82 105 90 116"/><path d="M110 116 Q118 105 126 116"/>
+      </g>
+      <g class="eyes-x" stroke="#24160C" stroke-width="3.2" stroke-linecap="round">
+        <path d="M76 107 l12 12 M88 107 l-12 12"/><path d="M112 107 l12 12 M124 107 l-12 12"/>
+      </g>
+      <g class="eyes-closed" fill="none" stroke="#24160C" stroke-width="3" stroke-linecap="round">
+        <path d="M75 114 Q82 120 89 114"/><path d="M111 114 Q118 120 125 114"/>
+      </g>
+
+      <!-- glasses (Karli teal) -->
+      <g class="glasses">
+        <path d="M62 107 L52 101" stroke="#0B8770" stroke-width="3" stroke-linecap="round"/>
+        <path d="M138 107 L148 101" stroke="#0B8770" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="82" cy="113" r="17" fill="#E9FFFA" fill-opacity=".28" stroke="#0E9F84" stroke-width="4.2"/>
+        <circle cx="118" cy="113" r="17" fill="#E9FFFA" fill-opacity=".28" stroke="#0E9F84" stroke-width="4.2"/>
+        <path d="M97.5 110 Q100 105.5 102.5 110" fill="none" stroke="#0E9F84" stroke-width="3.6" stroke-linecap="round"/>
+        <g class="glint" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".9">
+          <path d="M72 103 l4 -3"/><path d="M108 103 l4 -3"/>
+        </g>
+      </g>
+
+      <!-- snout + nose -->
+      <ellipse cx="100" cy="130" rx="11" ry="7" fill="#F3D3B0" opacity=".8"/>
+      <g class="nose">
+        <ellipse cx="100" cy="127.5" rx="6.8" ry="5.2" fill="#24160C"/>
+        <ellipse cx="98" cy="125.6" rx="2.4" ry="1.4" fill="#fff" opacity=".85"/>
+      </g>
+
+      <!-- mouths -->
+      <path class="m-smile" d="M91 135 Q95.5 140.5 100 135 Q104.5 140.5 109 135" fill="none" stroke="#24160C" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse class="m-o" cx="100" cy="139" rx="3.6" ry="4.4" fill="#6B2C2C" stroke="#24160C" stroke-width="1.6"/>
+      <path class="m-hmm" d="M93 138 Q96.5 135.5 100 138 Q103.5 140.5 107 138" fill="none" stroke="#24160C" stroke-width="2.4" stroke-linecap="round"/>
+      <g class="m-grin">
+        <path d="M88 134 Q100 152 112 134 Z" fill="#6B2C2C" stroke="#24160C" stroke-width="2.2" stroke-linejoin="round"/>
+        <ellipse cx="100" cy="143" rx="5" ry="3" fill="#FF8FA3"/>
+      </g>
+      <path class="m-flat" d="M93 138 L107 138" stroke="#24160C" stroke-width="2.6" stroke-linecap="round"/>
+      <g class="m-talk"><ellipse cx="100" cy="139" rx="4.6" ry="5" fill="#6B2C2C" stroke="#24160C" stroke-width="1.6"/></g>
+
+      <!-- laptop (working) — drawn under the paws -->
+      <g class="ov ov-laptop">
+        <rect x="68" y="146" width="64" height="30" rx="5" fill="#E8ECF2" stroke="#33200F" stroke-width="2.5"/>
+        <circle cx="100" cy="161" r="5" fill="#0E9F84"/>
+        <rect x="58" y="174" width="84" height="8" rx="3.5" fill="#CBD2DC" stroke="#33200F" stroke-width="2.5"/>
+      </g>
+
+      <!-- paws -->
+      <g class="pawL"><ellipse cx="70" cy="155" rx="9.5" ry="8.5" fill="#E3A978" stroke="#33200F" stroke-width="2.5"/></g>
+      <g class="pawR"><ellipse cx="130" cy="155" rx="9.5" ry="8.5" fill="#E3A978" stroke="#33200F" stroke-width="2.5"/></g>
+    </g>
+
+    <!-- ===== curled-up ball (connecting) ===== -->
+    <g class="ball">
+      <g class="bounce">
+        <g class="spin">
+          <path data-q="ballBack" fill="#5E3920" stroke="#33200F" stroke-width="3" stroke-linejoin="round"/>
+          <path data-q="ballFront" fill="#B5743F"/>
+        </g>
+        <ellipse cx="100" cy="176" rx="20" ry="11" fill="#FFF1DE" stroke="#33200F" stroke-width="2.5"/>
+        <ellipse cx="100" cy="174" rx="5.5" ry="4.2" fill="#24160C"/>
+        <circle cx="91" cy="166" r="7" fill="#E9FFFA" fill-opacity=".3" stroke="#0E9F84" stroke-width="3"/>
+        <circle cx="109" cy="166" r="7" fill="#E9FFFA" fill-opacity=".3" stroke="#0E9F84" stroke-width="3"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===== overlays ===== -->
+  <g class="ov ov-think" fill="#fff" stroke="#33200F" stroke-width="2">
+    <circle cx="150" cy="66" r="3.5"/><circle cx="161" cy="52" r="5"/><circle cx="175" cy="36" r="7"/>
+  </g>
+  <g class="ov ov-spinner"><g>
+    <circle cx="166" cy="56" r="9" fill="none" stroke="#0E9F84" stroke-opacity=".25" stroke-width="3.5"/>
+    <path d="M166 47 a9 9 0 0 1 9 9" fill="none" stroke="#0E9F84" stroke-width="3.5" stroke-linecap="round"/>
+  </g></g>
+  <g class="ov ov-hearts" fill="#FF5C86" stroke="#33200F" stroke-width="1.8">
+    <path d="M160 62 c-4 -6 -12 -2 -9 4 l9 9 l9 -9 c3 -6 -5 -10 -9 -4z"/>
+    <path d="M40 74 c-3 -5 -10 -2 -7.5 3.5 l7.5 7.5 l7.5 -7.5 c2.5 -5.5 -4.5 -8.5 -7.5 -3.5z"/>
+  </g>
+  <g class="ov ov-alert">
+    <rect x="160" y="38" width="9" height="22" rx="4.5" fill="#F05252" stroke="#33200F" stroke-width="2"/>
+    <circle cx="164.5" cy="68" r="5" fill="#F05252" stroke="#33200F" stroke-width="2"/>
+  </g>
+  <g class="ov ov-rings" fill="none" stroke="#3FA2FF" stroke-width="3" stroke-linecap="round">
+    <path d="M30 96 Q20 112 30 128"/><path d="M20 90 Q6 112 20 134"/>
+    <path d="M170 96 Q180 112 170 128"/><path d="M180 90 Q194 112 180 134"/>
+  </g>
+  <g class="ov ov-zzz" fill="#6E66C9" font-family="ui-rounded, system-ui, sans-serif" font-weight="800">
+    <text x="146" y="72" font-size="14">z</text><text x="146" y="72" font-size="18">z</text><text x="146" y="72" font-size="22">Z</text>
+  </g>
+</svg></template>
+
+<script>
+const STATES = [
+  { id: "idle", name: "Idle", trigger: "activity: Ready", desc: "Slow bob and breathing. The nose twitches like it's sniffing, ears flick now and then, eyes blink and look around." },
+  { id: "listening", name: "Listening", trigger: "composer focused / voice input", desc: "Eyes go wide, small 'o' mouth, a paw cupped by the ear and the ear perked. Sound rings would grow with the mic level." },
+  { id: "thinking", name: "Thinking", trigger: "Active thinking…", desc: "Leans a little, paw to chin, 'hmm' mouth, eyes glance up and side to side, thought bubbles step up next to the head." },
+  { id: "working", name: "Working", trigger: "tool running (toolKind: edit)", desc: "Busy, not puzzled: looking down at a tiny laptop, paws tapping the keys, glasses glinting, spinner by the head. Each toolKind gets its own prop." },
+  { id: "speaking", name: "Speaking", trigger: "Replying…", desc: "Mouth moves with the reply rhythm, single paw gestures with rests, small nods and extra blush." },
+  { id: "happy", name: "Happy (petted)", trigger: "user clicks Karli", desc: "Hops, both paws up and wiggling, ^^ eyes, big grin and hearts floating up." },
+  { id: "error", name: "Error", trigger: "activity.state = failed", desc: "Quills bristle, quick shake, X eyes, glasses knocked crooked, flat mouth and a '!' by the head." },
+  { id: "connecting", name: "Connecting", trigger: "!isConnected", desc: "Curled into a spiky ball and rolling in place, with glasses and nose peeking out. The hedgehog is the loading spinner." },
+  { id: "sleeping", name: "Sleeping", trigger: "host offline / long idle", desc: "Eyes closed, glasses slid down the nose, paws tucked in, slow breathing and floating Zzz." },
+];
+
+const art = document.getElementById("karli-art").content.querySelector("svg").innerHTML;
+const main = document.getElementById("main");
+
+// ----- procedural quills: soft-tipped spikes around an ellipse -----
+function quillPath(cx, cy, rin, rout, n, offset, k, seed) {
+  const step = (Math.PI * 2) / n;
+  const P = (r, a) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r * k];
+  const j = (i) => Math.sin((i + seed) * 12.9898) * 3;
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const a = offset + i * step;
+    const ro = rout + j(i);
+    const v = P(rin, a), p1 = P(ro - 6, a + step * 0.38), t = P(ro + 2, a + step * 0.5), p2 = P(ro - 6, a + step * 0.62);
+    d += (i === 0 ? "M" : "L") + v.map(x => x.toFixed(1)).join(" ") +
+      " L" + p1.map(x => x.toFixed(1)).join(" ") +
+      " Q" + t.map(x => x.toFixed(1)).join(" ") + " " + p2.map(x => x.toFixed(1)).join(" ");
+  }
+  return d + "Z";
+}
+const Q = {
+  back:  quillPath(100, 110, 60, 80, 24, -Math.PI / 2, 0.93, 1),
+  mid:   quillPath(100, 110, 52, 70, 24, -Math.PI / 2 + Math.PI / 24, 0.93, 7),
+  front: quillPath(100, 108, 44, 59, 20, -Math.PI / 2, 0.93, 3),
+  ballBack:  quillPath(100, 146, 40, 56, 18, 0, 1, 2),
+  ballFront: quillPath(100, 146, 32, 45, 16, Math.PI / 16, 1, 5),
+};
+
+function mount(svg, uid) {
+  // unique gradient ids per instance
+  svg.innerHTML = art.replace(/(auraG|faceG|bellyG)/g, `$1-${uid}`);
+  svg.querySelectorAll("[data-q]").forEach(p => p.setAttribute("d", Q[p.dataset.q]));
+}
+mount(main, "main");
+
+// ----- size strip (LOD preview) -----
+const sizes = document.getElementById("sizes");
+[20, 30, 48, 86, 140].forEach((px, i) => {
+  const fig = document.createElement("figure");
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 200 210");
+  s.setAttribute("class", "karli");
+  s.dataset.state = "idle";
+  s.style.width = px + "px"; s.style.height = "auto";
+  mount(s, "s" + i);
+  fig.append(s);
+  const cap = document.createElement("figcaption"); cap.textContent = px + "px"; fig.append(cap);
+  sizes.append(fig);
+});
+const note = document.createElement("div");
+note.className = "hint"; note.style.flex = "1 1 160px";
+note.textContent = "Sizes: 20px status-bubble slot, 30px, 86px hero tile. The glasses and quill crown still read at 20px.";
+sizes.append(note);
+
+// ----- state switching -----
+const chips = document.getElementById("chips");
+let current = "idle", tourTimer = null, happyTimer = null;
+function setState(id, fromTour) {
+  current = id;
+  main.dataset.state = id;
+  const s = STATES.find(x => x.id === id);
+  document.getElementById("s-name").textContent = s.name;
+  document.getElementById("s-trigger").textContent = s.trigger;
+  document.getElementById("s-desc").textContent = s.desc;
+  chips.querySelectorAll("button[data-id]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
+  if (!fromTour) stopTour();
+}
+STATES.forEach(s => {
+  const b = document.createElement("button");
+  b.textContent = s.name.replace(" (petted)", ""); b.dataset.id = s.id;
+  b.onclick = () => setState(s.id);
+  chips.append(b);
+});
+const tourBtn = document.createElement("button");
+tourBtn.className = "tour"; tourBtn.textContent = "▶ Tour";
+function stopTour() { clearInterval(tourTimer); tourTimer = null; tourBtn.textContent = "▶ Tour"; }
+tourBtn.onclick = () => {
+  if (tourTimer) return stopTour();
+  tourBtn.textContent = "■ Stop";
+  let i = STATES.findIndex(s => s.id === current);
+  tourTimer = setInterval(() => { i = (i + 1) % STATES.length; setState(STATES[i].id, true); }, 3200);
+};
+chips.append(tourBtn);
+setState("idle");
+
+main.addEventListener("click", () => {
+  if (current === "error") return;
+  const back = current === "happy" ? "idle" : current;
+  setState("happy");
+  clearTimeout(happyTimer);
+  happyTimer = setTimeout(() => setState(back), 1800);
+});
+
+// ----- blinks (2.2–5.2 s, sometimes double) and wandering gaze (1.2–3.6 s) -----
+function blinkLoop(svg) {
+  const once = () => { svg.classList.add("blink"); setTimeout(() => svg.classList.remove("blink"), 140); };
+  const next = () => setTimeout(() => {
+    once(); if (Math.random() < 0.25) setTimeout(once, 260);
+    next();
+  }, 2200 + Math.random() * 3000);
+  next();
+}
+function gazeLoop(svg) {
+  const next = () => setTimeout(() => {
+    svg.style.setProperty("--gx", ((Math.random() * 2 - 1) * 3.2).toFixed(1) + "px");
+    svg.style.setProperty("--gy", ((Math.random() * 2 - 1) * 2.2).toFixed(1) + "px");
+    next();
+  }, 1200 + Math.random() * 2400);
+  next();
+}
+document.querySelectorAll("svg.karli").forEach(s => { blinkLoop(s); gazeLoop(s); });
+</script>
+</body>
+</html>

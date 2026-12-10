@@ -1,0 +1,579 @@
+/* ───────────── Shared studio chrome: the title pill and the room the floating header takes ───────────── */
+/* Every studio sits under the same floating header (tabs left, Share / Show chat / Close right) with a
+   pill at the top centre and the message box docked at the bottom, as Docs, Slides and the Whiteboard. */
+
+.karli-artifact-fullpage[data-surface] {
+  container: karli-studio / inline-size;
+}
+
+/* Room the header row takes over a studio: one row, or two when the window is narrow and the pill drops. */
+.karli-artifact-fullpage[data-surface] > .karli-studio-canvas-body {
+  --karli-chrome-top: 54px;
+}
+@container karli-studio (max-width: 980px) {
+  .karli-artifact-fullpage[data-surface] > .karli-studio-canvas-body {
+    --karli-chrome-top: 100px;
+  }
+}
+
+/* Pages drawn by the artifact itself (apps, code, SVG…) start below the header row. */
+.karli-artifact-fullpage[data-surface][data-chrome="inset"] > .karli-studio-canvas-body {
+  padding-top: var(--karli-chrome-top) !important;
+}
+
+.karli-titlebar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 40;
+  max-width: calc(100% - 420px);
+  transform: translateX(-50%);
+  -webkit-app-region: no-drag;
+}
+@container karli-studio (max-width: 980px) {
+  .karli-titlebar {
+    top: 56px;
+    max-width: calc(100% - 32px);
+  }
+}
+
+.karli-titlepill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--doc-surface);
+  box-shadow: var(--doc-shadow-md);
+  font-family: var(--doc-font-sans);
+  color: var(--cds-text-primary);
+}
+
+.karli-titlepill-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.karli-titlebar .karli-titlepill-btn,
+.karli-titlebar .karli-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font: 500 14px var(--doc-font-sans);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.karli-titlebar .karli-titlepill-btn {
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 12px 0 10px;
+  color: var(--cds-text-primary);
+}
+.karli-titlebar .karli-titlepill-btn:disabled {
+  cursor: default;
+  padding-right: 14px;
+}
+.karli-titlebar .karli-titlepill-btn > svg {
+  flex: none;
+  color: var(--cds-text-muted);
+}
+.karli-titlepill-icon {
+  display: inline-flex;
+  flex: none;
+}
+.karli-titlepill-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.karli-titlepill-meta {
+  flex: none;
+  color: var(--cds-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.karli-titlepill-meta::before {
+  content: "·";
+  margin-right: 8px;
+}
+
+.karli-titlebar .karli-pill-btn {
+  flex: none;
+  min-width: 32px;
+  padding: 0 8px;
+  gap: 6px;
+  color: var(--cds-text-muted);
+}
+.karli-titlebar .karli-pill-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.karli-titlebar .karli-titlepill-btn:hover:not(:disabled),
+.karli-titlebar .karli-titlepill-btn[aria-expanded="true"],
+.karli-titlebar .karli-pill-btn:hover:not(:disabled) {
+  background: var(--cds-fill-ghost-hover);
+  color: var(--cds-text-primary);
+}
+.karli-titlebar .karli-titlepill-btn[aria-expanded="true"] > svg {
+  color: var(--cds-text-primary);
+}
+.karli-titlebar .karli-pill-btn[data-on] {
+  background: var(--cds-fill-ghost-selected);
+  color: var(--cds-text-primary);
+}
+
+.karli-pill-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--doc-border-strong, rgba(127, 127, 127, 0.3));
+  opacity: 0.6;
+}
+
+/* Title menu */
+.karli-pill-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.karli-pill-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 61;
+  width: 264px;
+  max-height: min(420px, 70vh);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 6px;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  background: var(--doc-popover);
+  box-shadow: var(--doc-shadow-lg);
+  font: 400 13.5px var(--doc-font-sans);
+  color: var(--cds-text-primary);
+  animation: karli-pill-menu-in 140ms ease-out;
+}
+@keyframes karli-pill-menu-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .karli-pill-menu {
+    animation: none;
+  }
+}
+.karli-pill-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.karli-pill-menu > button:hover:not(:disabled) {
+  background: var(--cds-fill-ghost-hover);
+}
+.karli-pill-menu > button:disabled {
+  color: var(--cds-text-muted);
+  cursor: default;
+}
+.karli-pill-menu > button[aria-checked="true"] {
+  font-weight: 550;
+}
+.karli-pill-menu-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--cds-text-muted);
+}
+.karli-pill-menu-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.karli-pill-menu-label {
+  margin: 8px 10px 4px;
+  font-size: 11.5px;
+  color: var(--cds-text-muted);
+}
+.karli-pill-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--doc-border, rgba(127, 127, 127, 0.2));
+}
+
+/* Studios reset their own buttons; the pill keeps its type. */
+.karli-titlebar button {
+  font: 500 14px var(--doc-font-sans);
+}
+.karli-titlebar .karli-pill-menu > button {
+  font: 400 13.5px var(--doc-font-sans);
+}
+
+/* ───────────── The older studios under the shared chrome ───────────── */
+
+/* Design system: the page scrolls below the header row and clear of the message box. */
+.karli-artifact-fullpage[data-surface] .karli-ds-studio .karli-data-studio-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-top: calc(var(--karli-chrome-top, 0px) + 16px);
+  padding-bottom: calc(var(--karli-dock-h, 0px) + 48px);
+}
+
+/* Video: the stage sits between the header row and the message box; the inspector floats as a card. */
+.karli-artifact-fullpage[data-surface] .karli-remotion-stage-col {
+  padding-top: calc(var(--karli-chrome-top, 0px) + 8px);
+  padding-bottom: calc(var(--karli-dock-h, 0px) + 28px);
+}
+.karli-artifact-fullpage[data-surface] .karli-remotion-inspector {
+  margin: calc(var(--karli-chrome-top, 0px) + 4px) 12px 12px 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--doc-surface);
+  box-shadow: var(--doc-shadow-md);
+}
+
+/* Keep the docked message box clear of Design's toolbar/zoom pills and the Video inspector. */
+.karli-artifact-fullpage[data-surface="design"] .karli-ask-dock {
+  left: calc(50% + 60px);
+  width: min(520px, max(280px, calc(100% - 540px)));
+}
+.karli-artifact-fullpage[data-surface="video-editing"] .karli-ask-dock {
+  left: calc(50% - 136px);
+  width: min(600px, max(300px, calc(100% - 600px)));
+}
+
+/* Comment mode is an icon pill in the floating header, like the other round buttons. */
+.karli-artifact-fullpage[data-surface] .karli-studio-comment-mode-btn > span:last-child:not(:first-child) {
+  display: none;
+}
+
+/* ───────────── App Studio (viewport switcher, runtime error pill, console, versions) ───────────── */
+
+.ka-studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--karli-bg);
+  color: var(--karli-text);
+}
+
+.ka-pill-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ka-console-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ka-err-dot {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--karli-status-danger);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.ka-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding-top: var(--karli-chrome-top, 54px);
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.ka-stage-tablet,
+.ka-stage-mobile {
+  padding: calc(var(--karli-chrome-top, 54px) + 16px) 20px 88px;
+}
+
+.ka-frame-shell {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--karli-surface-solid);
+  overflow: hidden;
+}
+
+.ka-frame-tablet {
+  max-width: 834px;
+  border-radius: 16px;
+  border: 1px solid var(--karli-border-strong);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
+}
+
+.ka-frame-mobile {
+  max-width: 390px;
+  border-radius: 28px;
+  border: 1px solid var(--karli-border-strong);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16);
+}
+
+.ka-error-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(640px, calc(100% - 32px));
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: var(--karli-surface-solid);
+  border: 1px solid rgba(220, 38, 38, 0.45);
+  box-shadow: var(--doc-shadow-md);
+  font-size: 12.5px;
+}
+.ka-err-icon {
+  flex: none;
+  color: var(--karli-status-danger);
+}
+.ka-error-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--karli-text);
+  font-family: var(--karli-font-mono);
+  font-size: 12px;
+}
+.ka-error-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--karli-border-strong);
+  background: var(--karli-surface-subtle);
+  color: var(--karli-text);
+  font: 500 12px var(--karli-font-sans);
+  cursor: pointer;
+}
+.ka-error-fix-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--karli-brand);
+  color: #ffffff;
+  font: 600 12px var(--karli-font-sans);
+  cursor: pointer;
+}
+
+.ka-console {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 74px;
+  height: 210px;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--karli-surface-solid);
+  border: 1px solid var(--karli-border-strong);
+  box-shadow: var(--doc-shadow-md);
+  overflow: hidden;
+}
+
+.ka-console-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--karli-border);
+}
+.ka-console-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ka-console-err-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.14);
+  color: var(--karli-status-danger);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ka-console-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ka-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--karli-text-muted);
+  cursor: pointer;
+}
+.ka-icon-btn:hover {
+  background: var(--karli-surface-subtle);
+  color: var(--karli-text);
+}
+
+.ka-console-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 10px;
+  font-family: var(--karli-font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.ka-console-empty {
+  padding: 18px 8px;
+  text-align: center;
+  color: var(--karli-text-subtle);
+  font-family: var(--karli-font-sans);
+  font-size: 12.5px;
+}
+.ka-log-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.ka-log-error {
+  background: rgba(220, 38, 38, 0.1);
+  color: var(--karli-status-danger);
+}
+.ka-log-warn {
+  background: rgba(217, 119, 6, 0.1);
+  color: var(--karli-status-warn);
+}
+.ka-log-time {
+  flex: none;
+  color: var(--karli-text-subtle);
+  font-size: 10.5px;
+}
+.ka-log-lvl {
+  flex: none;
+  width: 36px;
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.ka-log-txt {
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.ka-history-card {
+  position: absolute;
+  top: var(--karli-chrome-top, 54px);
+  right: 16px;
+  width: 248px;
+  max-height: 360px;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--karli-surface-solid);
+  border: 1px solid var(--karli-border-strong);
+  box-shadow: var(--doc-shadow-md);
+  overflow: hidden;
+}
+.ka-history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ka-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--karli-surface-subtle);
+  font-size: 12.5px;
+}
+.ka-history-row[data-current] {
+  border: 1px solid rgba(14, 159, 132, 0.35);
+  background: var(--karli-brand-soft);
+}
+.ka-history-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.ka-history-meta span {
+  font-size: 11px;
+  color: var(--karli-text-muted);
+}
+.ka-current-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--karli-brand);
+}
+.ka-restore-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--karli-border-strong);
+  background: var(--karli-surface-solid);
+  color: var(--karli-text);
+  font: 500 11.5px var(--karli-font-sans);
+  cursor: pointer;
+}
+.ka-restore-btn:hover {
+  border-color: var(--karli-brand);
+  color: var(--karli-brand);
+}

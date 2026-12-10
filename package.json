@@ -1,0 +1,32 @@
+{
+  "name": "karli",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "daemon": "pnpm --filter @karli/daemon start",
+    "desktop": "pnpm --filter @karli/desktop start:electron",
+    "mobile": "pnpm --filter @karli/mobile start",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "clean": "turbo run clean",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:reset": "supabase db reset",
+    "supabase:types": "supabase gen types typescript --local > packages/protocol/src/supabase.types.ts"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "@react-native/metro-config": "0.88.2"
+    }
+  }
+}

@@ -1,0 +1,418 @@
+/* Karli — Clean Lovable-Inspired Design Tokens (Flat Surfaces + Tactile Buttons)
+ * Source of truth: /DESIGN.md
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Base Canvas & Surfaces (Light — Crisp Warm Porcelain) */
+  --karli-bg: #fafaf9;
+  --karli-bg-canvas: #fafaf9;
+  --karli-sidebar-bg: #f3f3f1;
+  --karli-topbar-bg: #fafaf9;
+  --karli-surface: #ffffff;
+  --karli-surface-solid: #ffffff;
+  --karli-surface-subtle: #eeeeec;
+
+  /* Hairline Borders */
+  --karli-border: rgba(24, 24, 27, 0.08);
+  --karli-border-strong: rgba(24, 24, 27, 0.14);
+
+  /* Typography */
+  --karli-text: #18181b;
+  --karli-text-muted: #52525b;
+  --karli-text-subtle: #8c8c96;
+
+  /* Default Accent: Emerald */
+  --karli-brand: #0e9f84;
+  --karli-brand-strong: #0b8770;
+  --karli-brand-soft: rgba(14, 159, 132, 0.12);
+  --karli-brand-ring: rgba(14, 159, 132, 0.28);
+  --karli-user-bubble: #0e9f84;
+  --karli-user-bubble-shadow: none;
+
+  /* Tactile Primary Buttons (Lovable-style solid fill + micro-3D lip) */
+  --karli-glass-primary-bg: #0e9f84;
+  --karli-glass-primary-fg: #ffffff;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
+    0 1px 2px rgba(15, 18, 26, 0.14);
+  --karli-glass-primary-shadow-active:
+    inset 0 1px 2px rgba(0, 0, 0, 0.22);
+
+  --karli-accent: #18181b;
+  --karli-accent-fg: #fafaf9;
+  --karli-karli-bubble: #f0f0ee;
+  --karli-karli-bubble-border: rgba(24, 24, 27, 0.06);
+
+  /* Semantic Status */
+  --karli-status-online: #16a34a;
+  --karli-status-warn: #d97706;
+  --karli-status-danger: #dc2626;
+  --karli-status-info: #2563eb;
+
+  /* Tactile Solid Secondary Buttons (No liquid glass — crisp opaque raised button) */
+  --karli-glass-bg: #ffffff;
+  --karli-glass-bg-hover: #f7f7f5;
+  --karli-glass-bg-active: #efefec;
+  --karli-glass-border: rgba(24, 24, 27, 0.13);
+  --karli-glass-ring: transparent;
+  --karli-glass-shadow:
+    inset 0 -1.5px 0 rgba(24, 24, 27, 0.07),
+    0 1px 2px rgba(24, 24, 27, 0.06);
+  --karli-glass-shadow-hover:
+    inset 0 -1.5px 0 rgba(24, 24, 27, 0.09),
+    0 2px 4px rgba(24, 24, 27, 0.08);
+  --karli-glass-shadow-active:
+    inset 0 1px 2px rgba(24, 24, 27, 0.08);
+
+  /* Clean Flat Chat Composer */
+  --karli-composer-bg: #ffffff;
+  --karli-composer-shadow: 0 2px 8px rgba(24, 24, 27, 0.05);
+  --karli-composer-shadow-focus: 0 0 0 2px var(--karli-brand-soft);
+
+  /* Radii */
+  --karli-radius-sm: 10px;
+  --karli-radius-md: 14px;
+  --karli-radius-lg: 18px;
+  --karli-radius-pill: 9999px;
+
+  /* Typography Families */
+  --karli-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+  --karli-font-serif: "Newsreader", Georgia, "New York", Charter, serif;
+  --karli-font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  /* Claude Desktop (--cds-*) Aligned Studio & Editorial Tokens (Light) */
+  --cds-surface-0: #f9f9f9;
+  --cds-surface-1: #ffffff;
+  --cds-surface-2: #ffffff;
+  --cds-surface-3: #ffffff;
+  --cds-surface-popover: #ffffff;
+  --cds-surface-sidebar: #fafafa;
+  --cds-border: rgba(0, 0, 0, 0.08);
+  --cds-border-strong: rgba(0, 0, 0, 0.14);
+  --cds-border-stronger: rgba(0, 0, 0, 0.32);
+  --cds-text-primary: rgba(0, 0, 0, 0.9);
+  --cds-text-secondary: rgba(0, 0, 0, 0.6);
+  --cds-text-muted: rgba(0, 0, 0, 0.54);
+  --cds-fill-primary: #191919;
+  --cds-fill-primary-hover: #2c2c2c;
+  --cds-fill-secondary: rgba(0, 0, 0, 0.05);
+  --cds-fill-ghost-hover: rgba(0, 0, 0, 0.05);
+  --cds-fill-ghost-selected: rgba(0, 0, 0, 0.1);
+  --cds-font-size-prose: 1rem;
+  --cds-radius: 0.5rem;
+  --cds-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.08);
+  --pane-tabs-ground: var(--cds-surface-3);
+  --pane-tab-outline: transparent;
+  --pane-tab-wash: transparent;
+  --pane-tab-shadow: 0 0 1px rgba(11, 11, 11, 0.28), 0 1px 3px rgba(11, 11, 11, 0.12);
+}
+
+/* Dark Mode (System Dark or Explicit data-theme="dark") */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --karli-bg: #111214;
+    --karli-bg-canvas: #111214;
+    --karli-sidebar-bg: #16171a;
+    --karli-topbar-bg: #111214;
+    --karli-surface: #1b1d21;
+    --karli-surface-solid: #1b1d21;
+    --karli-surface-subtle: #23252b;
+    --karli-border: rgba(255, 255, 255, 0.08);
+    --karli-border-strong: rgba(255, 255, 255, 0.14);
+    --karli-text: #f4f4f5;
+    --karli-text-muted: #a1a1aa;
+    --karli-text-subtle: #71717a;
+    --karli-accent: #f4f4f5;
+    --karli-accent-fg: #111214;
+    --karli-karli-bubble: #1e2026;
+    --karli-karli-bubble-border: rgba(255, 255, 255, 0.06);
+    --karli-status-online: #22c55e;
+    --karli-status-warn: #f59e0b;
+    --karli-status-danger: #f87171;
+    --karli-status-info: #3b82f6;
+    --karli-glass-bg: #24262d;
+    --karli-glass-bg-hover: #2c2f37;
+    --karli-glass-bg-active: #1e2026;
+    --karli-glass-border: rgba(255, 255, 255, 0.11);
+    --karli-glass-ring: transparent;
+    --karli-glass-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      inset 0 -1.5px 0 rgba(0, 0, 0, 0.42),
+      0 1px 2px rgba(0, 0, 0, 0.28);
+    --karli-glass-shadow-hover:
+      inset 0 1px 0 rgba(255, 255, 255, 0.11),
+      inset 0 -1.5px 0 rgba(0, 0, 0, 0.46),
+      0 2px 4px rgba(0, 0, 0, 0.34);
+    --karli-glass-shadow-active:
+      inset 0 1px 2px rgba(0, 0, 0, 0.45);
+    --karli-composer-bg: #1b1d21;
+    --karli-composer-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+    --karli-composer-shadow-focus: 0 0 0 2px var(--karli-brand-soft);
+
+    /* Claude Desktop (--cds-*) Aligned Studio & Editorial Tokens (Dark) */
+    --cds-surface-0: #0f0f0f;
+    --cds-surface-1: #191919;
+    --cds-surface-2: #1f1f1f;
+    --cds-surface-3: #1f1f1f;
+    --cds-surface-popover: #303030;
+    --cds-surface-sidebar: #1f1f1f;
+    --cds-border: rgba(255, 255, 255, 0.06);
+    --cds-border-strong: rgba(255, 255, 255, 0.14);
+    --cds-border-stronger: rgba(255, 255, 255, 0.34);
+    --cds-text-primary: rgba(255, 255, 255, 0.93);
+    --cds-text-secondary: rgba(255, 255, 255, 0.57);
+    --cds-text-muted: rgba(255, 255, 255, 0.45);
+    --cds-fill-primary: #fcfcfc;
+    --cds-fill-primary-hover: #e0e0e0;
+    --cds-fill-secondary: rgba(255, 255, 255, 0.08);
+    --cds-fill-ghost-hover: rgba(255, 255, 255, 0.075);
+    --cds-fill-ghost-selected: rgba(255, 255, 255, 0.15);
+    --cds-shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+    --pane-tabs-ground: var(--cds-surface-1);
+    --pane-tab-outline: var(--cds-border);
+    --pane-tab-wash: var(--cds-fill-ghost-hover);
+    --pane-tab-shadow: 0 0 transparent;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --karli-bg: #111214;
+  --karli-bg-canvas: #111214;
+  --karli-sidebar-bg: #16171a;
+  --karli-topbar-bg: #111214;
+  --karli-surface: #1b1d21;
+  --karli-surface-solid: #1b1d21;
+  --karli-surface-subtle: #23252b;
+  --karli-border: rgba(255, 255, 255, 0.08);
+  --karli-border-strong: rgba(255, 255, 255, 0.14);
+  --karli-text: #f4f4f5;
+  --karli-text-muted: #a1a1aa;
+  --karli-text-subtle: #71717a;
+  --karli-accent: #f4f4f5;
+  --karli-accent-fg: #111214;
+  --karli-karli-bubble: #1e2026;
+  --karli-karli-bubble-border: rgba(255, 255, 255, 0.06);
+  --karli-status-online: #22c55e;
+  --karli-status-warn: #f59e0b;
+  --karli-status-danger: #f87171;
+  --karli-status-info: #3b82f6;
+  --karli-glass-bg: #24262d;
+  --karli-glass-bg-hover: #2c2f37;
+  --karli-glass-bg-active: #1e2026;
+  --karli-glass-border: rgba(255, 255, 255, 0.11);
+  --karli-glass-ring: transparent;
+  --karli-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1.5px 0 rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(0, 0, 0, 0.28);
+  --karli-glass-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1.5px 0 rgba(0, 0, 0, 0.46),
+    0 2px 4px rgba(0, 0, 0, 0.34);
+  --karli-glass-shadow-active:
+    inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  --karli-composer-bg: #1b1d21;
+  --karli-composer-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  --karli-composer-shadow-focus: 0 0 0 2px var(--karli-brand-soft);
+
+  /* Claude Desktop (--cds-*) Aligned Studio & Editorial Tokens (Dark) */
+  --cds-surface-0: #0f0f0f;
+  --cds-surface-1: #191919;
+  --cds-surface-2: #1f1f1f;
+  --cds-surface-3: #1f1f1f;
+  --cds-surface-popover: #303030;
+  --cds-surface-sidebar: #1f1f1f;
+  --cds-border: rgba(255, 255, 255, 0.06);
+  --cds-border-strong: rgba(255, 255, 255, 0.14);
+  --cds-border-stronger: rgba(255, 255, 255, 0.34);
+  --cds-text-primary: rgba(255, 255, 255, 0.93);
+  --cds-text-secondary: rgba(255, 255, 255, 0.57);
+  --cds-text-muted: rgba(255, 255, 255, 0.45);
+  --cds-fill-primary: #fcfcfc;
+  --cds-fill-primary-hover: #e0e0e0;
+  --cds-fill-secondary: rgba(255, 255, 255, 0.08);
+  --cds-fill-ghost-hover: rgba(255, 255, 255, 0.075);
+  --cds-fill-ghost-selected: rgba(255, 255, 255, 0.15);
+  --cds-shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --pane-tabs-ground: var(--cds-surface-1);
+  --pane-tab-outline: var(--cds-border);
+  --pane-tab-wash: var(--cds-fill-ghost-hover);
+  --pane-tab-shadow: 0 0 transparent;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* ---------------------------------------------------------------------------
+   Surface Theme Presets (Obsidian | Midnight | Warm Stone)
+   --------------------------------------------------------------------------- */
+
+:root[data-surface="midnight"] {
+  --karli-bg: #f4f7fb;
+  --karli-bg-canvas: #f4f7fb;
+  --karli-sidebar-bg: #eaeff7;
+  --karli-topbar-bg: #f4f7fb;
+  --karli-karli-bubble: #e7eef8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-surface="midnight"]:not([data-theme="light"]) {
+    --karli-bg: #0c111b;
+    --karli-bg-canvas: #0c111b;
+    --karli-sidebar-bg: #101726;
+    --karli-topbar-bg: #0c111b;
+    --karli-surface: #141d2e;
+    --karli-surface-solid: #141d2e;
+    --karli-surface-subtle: #1b273d;
+    --karli-karli-bubble: #182235;
+    --karli-composer-bg: #141d2e;
+    --karli-glass-bg: #1e2a40;
+    --karli-glass-bg-hover: #263550;
+  }
+}
+
+:root[data-surface="midnight"][data-theme="dark"] {
+  --karli-bg: #0c111b;
+  --karli-bg-canvas: #0c111b;
+  --karli-sidebar-bg: #101726;
+  --karli-topbar-bg: #0c111b;
+  --karli-surface: #141d2e;
+  --karli-surface-solid: #141d2e;
+  --karli-surface-subtle: #1b273d;
+  --karli-karli-bubble: #182235;
+  --karli-composer-bg: #141d2e;
+  --karli-glass-bg: #1e2a40;
+  --karli-glass-bg-hover: #263550;
+}
+
+:root[data-surface="warm"] {
+  --karli-bg: #faf8f4;
+  --karli-bg-canvas: #faf8f4;
+  --karli-sidebar-bg: #f1ede5;
+  --karli-topbar-bg: #faf8f4;
+  --karli-karli-bubble: #efebe2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-surface="warm"]:not([data-theme="light"]) {
+    --karli-bg: #161513;
+    --karli-bg-canvas: #161513;
+    --karli-sidebar-bg: #1b1917;
+    --karli-topbar-bg: #161513;
+    --karli-surface: #211f1c;
+    --karli-surface-solid: #211f1c;
+    --karli-surface-subtle: #292723;
+    --karli-karli-bubble: #25231f;
+    --karli-composer-bg: #211f1c;
+    --karli-glass-bg: #2b2925;
+    --karli-glass-bg-hover: #34312c;
+  }
+}
+
+:root[data-surface="warm"][data-theme="dark"] {
+  --karli-bg: #161513;
+  --karli-bg-canvas: #161513;
+  --karli-sidebar-bg: #1b1917;
+  --karli-topbar-bg: #161513;
+  --karli-surface: #211f1c;
+  --karli-surface-solid: #211f1c;
+  --karli-surface-subtle: #292723;
+  --karli-karli-bubble: #25231f;
+  --karli-composer-bg: #211f1c;
+  --karli-glass-bg: #2b2925;
+  --karli-glass-bg-hover: #34312c;
+}
+
+/* ---------------------------------------------------------------------------
+   Selectable Accent Colors (Emerald | Electric Blue | Violet | Rose | Amber | Graphite)
+   --------------------------------------------------------------------------- */
+
+:root[data-accent="emerald"] {
+  --karli-brand: #0e9f84;
+  --karli-brand-strong: #0b8770;
+  --karli-brand-soft: rgba(14, 159, 132, 0.14);
+  --karli-brand-ring: rgba(14, 159, 132, 0.3);
+  --karli-user-bubble: #0e9f84;
+  --karli-user-bubble-shadow: none;
+  --karli-glass-primary-bg: #0e9f84;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(13, 143, 119, 0.22);
+}
+
+:root[data-accent="blue"] {
+  --karli-brand: #2589ff;
+  --karli-brand-strong: #0a6eff;
+  --karli-brand-soft: rgba(37, 137, 255, 0.15);
+  --karli-brand-ring: rgba(37, 137, 255, 0.32);
+  --karli-user-bubble: #1b7ff5;
+  --karli-user-bubble-shadow: none;
+  --karli-glass-primary-bg: #1b7ff5;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(10, 110, 255, 0.24);
+}
+
+:root[data-accent="violet"] {
+  --karli-brand: #8b5cf6;
+  --karli-brand-strong: #7338e8;
+  --karli-brand-soft: rgba(139, 92, 246, 0.15);
+  --karli-brand-ring: rgba(139, 92, 246, 0.32);
+  --karli-user-bubble: #7c4dff;
+  --karli-user-bubble-shadow: none;
+  --karli-glass-primary-bg: #7c4dff;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(115, 56, 232, 0.24);
+}
+
+:root[data-accent="rose"] {
+  --karli-brand: #f43f5e;
+  --karli-brand-strong: #e11d48;
+  --karli-brand-soft: rgba(244, 63, 94, 0.15);
+  --karli-brand-ring: rgba(244, 63, 94, 0.3);
+  --karli-user-bubble: #e63956;
+  --karli-user-bubble-shadow: none;
+  --karli-glass-primary-bg: #e63956;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 1px 2px rgba(216, 27, 72, 0.22);
+}
+
+:root[data-accent="amber"] {
+  --karli-brand: #f59e0b;
+  --karli-brand-strong: #d97706;
+  --karli-brand-soft: rgba(245, 158, 11, 0.15);
+  --karli-brand-ring: rgba(245, 158, 11, 0.32);
+  --karli-user-bubble: #e08a08;
+  --karli-user-bubble-shadow: none;
+  --karli-glass-primary-bg: #e08a08;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
+    0 1px 2px rgba(217, 119, 6, 0.22);
+}
+
+:root[data-accent="graphite"] {
+  --karli-brand: #64748b;
+  --karli-brand-strong: #475569;
+  --karli-brand-soft: rgba(100, 116, 139, 0.16);
+  --karli-brand-ring: rgba(100, 116, 139, 0.32);
+  --karli-user-bubble: #475569;
+  --karli-user-bubble-shadow: none;
+  --karli-glass-primary-bg: #475569;
+  --karli-glass-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.28),
+    0 1px 2px rgba(15, 23, 42, 0.22);
+}

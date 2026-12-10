@@ -1,0 +1,42 @@
+{
+  "name": "@karli/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node --no-warnings dist/index.js",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@ai-sdk/gateway": "4.0.163",
+    "@karli/agents": "workspace:*",
+    "@karli/artifacts": "workspace:*",
+    "@karli/client-runtime": "workspace:*",
+    "@karli/protocol": "workspace:*",
+    "@karli/sandbox": "workspace:*",
+    "@karli/dashboard": "workspace:^",
+    "@karli/design": "workspace:^",
+    "@karli/sheets": "workspace:^",
+    "@supabase/supabase-js": "^2.120.0",
+    "ai": "7.1.1",
+    "croner": "^11.1.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

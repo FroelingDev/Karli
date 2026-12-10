@@ -1,0 +1,78 @@
+import * as formulajs from "@formulajs/formulajs";
+import { err, isError, type ErrorCode, type Scalar } from "../types.js";
+import { define, FUNCTIONS, toArray, type EvalContext } from "./evaluate.js";
+import { arr, isArray, isLambda, isRange, VALUE, type Value } from "./values.js";
+
+/**
+ * Every function the sheet supports. Those without an implementation of our own (statistics
+ * distributions, finance, engineering…) run on formulajs (MIT).
+ */
+export const SUPPORTED_FUNCTIONS =
+  `AVERAGE AVERAGEA COUNT COUNTA COUNTBLANK LARGE MAX MEDIAN MIN MODE MODE.SNGL PERCENTILE PERCENTILE.INC PRODUCT QUARTILE QUARTILE.INC RANK RANK.EQ SMALL STDEV STDEV.P STDEV.S STDEVP SUBTOTAL SUM SUMPRODUCT SUMSQ VAR VAR.P VAR.S VARP ARRAYFORMULA ARRAY_CONSTRAIN BYCOL BYROW CHOOSECOLS CHOOSEROWS DROP FLATTEN FREQUENCY MAP MODE.MULT TAKE TOCOL TOROW ACCRINT ACCRINTM COUPDAYBS COUPDAYS COUPDAYSNC COUPNCD COUPNUM COUPPCD DISC DURATION INTRATE MDURATION PRICE PRICEDISC PRICEMAT RECEIVED TBILLEQ TBILLPRICE TBILLYIELD YIELD YIELDDISC YIELDMAT AVERAGEIF AVERAGEIFS COUNTIF COUNTIFS COUNTUNIQUE COUNTUNIQUEIFS DAVERAGE DCOUNT DCOUNTA DGET DMAX DMIN DPRODUCT DSTDEV DSTDEVP DSUM DVAR DVARP MAXIFS MINIFS SUMIF SUMIFS DATE DATEDIF DATEVALUE DAY DAYS DAYS360 EDATE EOMONTH EPOCHTODATE HOUR ISOWEEKNUM MINUTE MONTH NETWORKDAYS NETWORKDAYS.INTL NOW SECOND TIME TIMEVALUE TODAY TO_DATE WEEKDAY WEEKNUM WORKDAY WORKDAY.INTL YEAR YEARFRAC BETA.DIST BETA.INV BETADIST BETAINV BINOM.DIST BINOM.DIST.RANGE BINOM.INV BINOMDIST CHIDIST CHIINV CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST CHITEST CONFIDENCE CONFIDENCE.NORM CONFIDENCE.T CRITBINOM ERF ERF.PRECISE ERFC ERFC.PRECISE EXPON.DIST EXPONDIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FDIST FINV FISHER FISHERINV FTEST GAMMA GAMMA.DIST GAMMA.INV GAMMADIST GAMMAINV GAMMALN GAMMALN.PRECISE HYPGEOM.DIST HYPGEOMDIST LOGINV LOGNORM.DIST LOGNORM.INV LOGNORMDIST NEGBINOM.DIST NEGBINOMDIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NORMDIST NORMINV NORMSDIST NORMSINV POISSON POISSON.DIST T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T T.TEST TDIST TINV TTEST WEIBULL WEIBULL.DIST Z.TEST ZTEST BASE BIN2DEC BITAND BITLSHIFT BITOR BITRSHIFT BITXOR CONVERT DEC2BIN DEC2HEX DEC2OCT DECIMAL HEX2DEC OCT2DEC CUMIPMT CUMPRINC DB DDB DOLLARDE DOLLARFR EFFECT FV FVSCHEDULE IPMT IRR ISPMT MIRR NOMINAL NPER NPV PDURATION PMT PPMT PV RATE RRI SLN SYD VDB XIRR XNPV AND ERROR.TYPE FALSE IF IFERROR IFNA IFS ISBETWEEN ISBLANK ISEMAIL ISERR ISERROR ISEVEN ISFORMULA ISLOGICAL ISNA ISNONTEXT ISNUMBER ISODD ISTEXT ISURL N NA NOT OR SWITCH TRUE TYPE XOR ADDRESS CHOOSE COLUMN COLUMNS FILTER HLOOKUP HSTACK INDEX LOOKUP MATCH ROW ROWS SORT SORTBY SORTN TRANSPOSE UNIQUE VLOOKUP VSTACK XLOOKUP XMATCH ABS ARABIC CEILING CEILING.MATH CEILING.PRECISE COMBIN EVEN EXP FACT FLOOR FLOOR.MATH FLOOR.PRECISE GCD INT ISO.CEILING LCM LN LOG LOG10 MOD MROUND ODD PERMUT PI POWER QUOTIENT RADIANS RAND RANDBETWEEN ROMAN ROUND ROUNDDOWN ROUNDUP SEQUENCE SIGN SQRT TRUNC GROWTH LINEST LOGEST MDETERM MINVERSE MMULT TREND AVERAGE.WEIGHTED CORREL COVAR COVARIANCE.P COVARIANCE.S FORECAST FORECAST.LINEAR INTERCEPT PEARSON PROB RSQ SLOPE STEYX SUMX2MY2 SUMX2PY2 SUMXMY2 AGGREGATE AVEDEV DEVSQ GEOMEAN HARMEAN KURT MAXA MINA PERCENTILE.EXC PERCENTRANK PERCENTRANK.EXC PERCENTRANK.INC QUARTILE.EXC RANK.AVG SKEW SKEW.P STANDARDIZE TRIMMEAN CHAR CLEAN CODE CONCAT CONCATENATE DOLLAR ENCODEURL EXACT FIND FIXED HYPERLINK JOIN LEFT LEN LOWER MID NUMBERVALUE PROPER REGEXEXTRACT REGEXMATCH REGEXREPLACE REGEXTEST REPLACE REPT RIGHT SEARCH SPLIT SUBSTITUTE T TEXT TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TRIM UNICHAR UNICODE UPPER VALUE ACOS ACOSH ASIN ASINH ATAN ATAN2 ATANH COS COSH DEGREES SIN SINH TAN TANH LAMBDA LET`.split(
+    " ",
+  );
+
+const CODES: ErrorCode[] = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#ERROR!"];
+
+function lookupFormulajs(name: string): ((...a: unknown[]) => unknown) | null {
+  const lib = formulajs as unknown as Record<string, unknown>;
+  const direct = lib[name];
+  if (typeof direct === "function") return direct as (...a: unknown[]) => unknown;
+  const parts = name.split(".");
+  let cur: unknown = lib;
+  for (const p of parts) {
+    if (cur && (typeof cur === "object" || typeof cur === "function") && p in (cur as object)) cur = (cur as Record<string, unknown>)[p];
+    else return null;
+  }
+  return typeof cur === "function" ? (cur as (...a: unknown[]) => unknown) : null;
+}
+
+function toJs(v: Scalar): unknown {
+  if (isError(v)) {
+    const e = new Error(v.error);
+    return e;
+  }
+  return v;
+}
+
+function fromJs(r: unknown): Value {
+  if (r instanceof Error) {
+    const code = CODES.find((c) => c === r.message) ?? "#VALUE!";
+    return err(code);
+  }
+  if (r instanceof Date) return (r.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - r.getTimezoneOffset() / 1440;
+  if (Array.isArray(r)) {
+    const rows = (Array.isArray(r[0]) ? r : [r]) as unknown[][];
+    return arr(rows.map((row) => row.map((x) => fromJs(x) as Scalar)));
+  }
+  if (typeof r === "number") return Number.isFinite(r) ? r : err("#NUM!");
+  if (typeof r === "string" || typeof r === "boolean") return r;
+  if (r === null || r === undefined) return null;
+  return VALUE();
+}
+
+function argToJs(v: Value, ctx: EvalContext): unknown {
+  if (isRange(v) || isArray(v)) return toArray(v, ctx).data.map((row) => row.map(toJs));
+  if (isLambda(v)) return null;
+  return toJs(v);
+}
+
+for (const name of SUPPORTED_FUNCTIONS) {
+  if (FUNCTIONS.has(name)) continue;
+  const f = lookupFormulajs(name);
+  if (!f) continue;
+  define(name, {
+    fn: (args, ctx) => {
+      try {
+        return fromJs(f(...args.map((a) => argToJs(a, ctx))));
+      } catch {
+        return VALUE();
+      }
+    },
+  });
+}
+
+/** Functions in the list that have no implementation (should be empty). */
+export function missingFunctions(): string[] {
+  return SUPPORTED_FUNCTIONS.filter((n) => !FUNCTIONS.has(n));
+}

@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Karli",
+    "slug": "karli",
+    "scheme": "karli",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.karli.mobile"
+    },
+    "android": {
+      "package": "dev.karli.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#faf9f6"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications"
+    ]
+  }
+}
