@@ -49,3 +49,13 @@ To run the local Supabase stack (requires Docker):
 ```bash
 pnpm supabase:start
 ```
+
+Copy `.env.example` to `.env` and fill in your own credentials. No secrets are committed to this repository.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `pnpm typecheck` and `pnpm test` before opening a PR, and never commit real credentials, tokens or `.env` files.
+
+## License
+
+[MIT](./LICENSE) © Karli Contributors
