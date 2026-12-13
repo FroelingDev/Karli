@@ -353,6 +353,22 @@ export const ThreadSchema = z.object({
 });
 export type Thread = z.infer<typeof ThreadSchema>;
 
+/** Isolated work space: own memory + computer. Karli Main orchestrates across spaces. */
+export const SpaceSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+  description: z.string().default(""),
+  color: z.string().default("#0e9f84"),
+  /** Soft label for the space's computer / focus area. */
+  computerLabel: z.string().default("Computer"),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Space = z.infer<typeof SpaceSchema>;
+/** @deprecated Use Space */
+export const ProjectSchema = SpaceSchema;
+export type Project = Space;
+
 export const ArtifactSchema = z.object({
   id: z.string().uuid(),
   threadId: z.string().uuid(),
@@ -629,6 +645,7 @@ export const ChannelMessageSchema = z.discriminatedUnion("type", [
     threads: z.array(ThreadSchema).optional(),
     artifacts: z.array(ArtifactSchema).optional(),
     teams: z.array(TeamSchema).optional(),
+    spaces: z.array(SpaceSchema).optional(),
     schedules: z.array(ScheduleSchema).optional(),
     modelSettings: ModelRoutingSettingsSchema.optional(),
     plugins: z.array(PluginConfigSchema).optional(),
@@ -637,8 +654,11 @@ export const ChannelMessageSchema = z.discriminatedUnion("type", [
     secretRequest: PendingSecretRequestSchema.nullable().optional(),
     signInRequest: ComputerSignInRequestSchema.nullable().optional(),
     selectThreadId: z.string().uuid().optional(),
-    openPage: z.enum(["chat", "settings", "plugins", "artifacts", "schedules"]).optional(),
+    openPage: z
+      .enum(["chat", "settings", "plugins", "artifacts", "schedules", "spaces"])
+      .optional(),
     openArtifactId: z.string().uuid().nullable().optional(),
+    openSpaceId: z.string().uuid().nullable().optional(),
   }),
   z.object({
     type: z.literal("artifact_presence"),

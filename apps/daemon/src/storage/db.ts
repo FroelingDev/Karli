@@ -19,6 +19,7 @@ import {
   type MisfirePolicy,
   type ModelRoutingSettings,
   type PluginConfig,
+  type Space,
   type Schedule,
   type Team,
   type TeamMember,
@@ -186,6 +187,16 @@ export class KarliDatabase {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT '#0e9f84',
+        computer_label TEXT NOT NULL DEFAULT 'Computer',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
 
     // Backfill newer columns for existing SQLite databases
@@ -273,6 +284,202 @@ export class KarliDatabase {
     if (!commentColNames.has("edited_at")) {
       this.db.exec(`ALTER TABLE artifact_comments ADD COLUMN edited_at TEXT;`);
     }
+
+    this.ensureDefaultProjects();
+  }
+
+  private ensureDefaultProjects(): void {
+    const count = this.db
+      .prepare(`SELECT COUNT(*) AS c FROM projects`)
+      .get() as { c?: number } | undefined;
+    if (Number(count?.c ?? 0) > 0) return;
+    const now = new Date().toISOString();
+    const seeds: Array<{
+      name: string;
+      description: string;
+      color: string;
+      computerLabel: string;
+    }> = [
+      {
+        name: "Sales",
+        description: "Outbound, CRM, LinkedIn, and revenue workflows.",
+        color: "#0e9f84",
+        computerLabel: "Sales computer",
+      },
+      {
+        name: "Content",
+        description: "Brand voice, posting calendar, and creative drafts.",
+        color: "#3b82f6",
+        computerLabel: "Content computer",
+      },
+      {
+        name: "Product",
+        description: "Product specs, engineering context, and shipping.",
+        color: "#a855f7",
+        computerLabel: "Product computer",
+      },
+    ];
+    const insert = this.db.prepare(
+      `INSERT INTO projects (id, name, description, color, computer_label, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const seed of seeds) {
+      insert.run(
+        crypto.randomUUID(),
+        seed.name,
+        seed.description,
+        seed.color,
+        seed.computerLabel,
+        now,
+        now,
+      );
+    }
+  }
+
+  private mapSpaceRow(row: Record<string, unknown>): Space {
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      description: String(row.description ?? ""),
+      color: String(row.color ?? "#0e9f84"),
+      computerLabel: String(row.computer_label ?? "Computer"),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+
+  listSpaces(): Space[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, description, color, computer_label, created_at, updated_at
+         FROM projects
+         ORDER BY name COLLATE NOCASE ASC`,
+      )
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((row) => this.mapSpaceRow(row));
+  }
+
+  /** @deprecated Use listSpaces */
+  listProjects(): Space[] {
+    return this.listSpaces();
+  }
+
+  getSpace(spaceId: string): Space | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, name, description, color, computer_label, created_at, updated_at
+         FROM projects WHERE id = ?`,
+      )
+      .get(spaceId) as Record<string, unknown> | undefined;
+    return row ? this.mapSpaceRow(row) : null;
+  }
+
+  /** @deprecated Use getSpace */
+  getProject(projectId: string): Space | null {
+    return this.getSpace(projectId);
+  }
+
+  createSpace(input: {
+    name: string;
+    description?: string;
+    color?: string;
+    computerLabel?: string;
+  }): Space {
+    const now = new Date().toISOString();
+    const space: Space = {
+      id: crypto.randomUUID(),
+      name: input.name.trim(),
+      description: (input.description ?? "").trim(),
+      color: input.color?.trim() || "#0e9f84",
+      computerLabel: input.computerLabel?.trim() || `${input.name.trim()} computer`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.db
+      .prepare(
+        `INSERT INTO projects (id, name, description, color, computer_label, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        space.id,
+        space.name,
+        space.description,
+        space.color,
+        space.computerLabel,
+        space.createdAt,
+        space.updatedAt,
+      );
+    return space;
+  }
+
+  /** @deprecated Use createSpace */
+  createProject(input: {
+    name: string;
+    description?: string;
+    color?: string;
+    computerLabel?: string;
+  }): Space {
+    return this.createSpace(input);
+  }
+
+  updateSpace(
+    spaceId: string,
+    patch: {
+      name?: string;
+      description?: string;
+      color?: string;
+      computerLabel?: string;
+    },
+  ): Space | null {
+    const existing = this.getSpace(spaceId);
+    if (!existing) return null;
+    const next: Space = {
+      ...existing,
+      name: patch.name?.trim() || existing.name,
+      description:
+        patch.description !== undefined ? patch.description.trim() : existing.description,
+      color: patch.color?.trim() || existing.color,
+      computerLabel: patch.computerLabel?.trim() || existing.computerLabel,
+      updatedAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `UPDATE projects
+         SET name = ?, description = ?, color = ?, computer_label = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        next.name,
+        next.description,
+        next.color,
+        next.computerLabel,
+        next.updatedAt,
+        spaceId,
+      );
+    return next;
+  }
+
+  /** @deprecated Use updateSpace */
+  updateProject(
+    projectId: string,
+    patch: {
+      name?: string;
+      description?: string;
+      color?: string;
+      computerLabel?: string;
+    },
+  ): Space | null {
+    return this.updateSpace(projectId, patch);
+  }
+
+  deleteSpace(spaceId: string): boolean {
+    const result = this.db.prepare(`DELETE FROM projects WHERE id = ?`).run(spaceId);
+    return Number(result.changes ?? 0) > 0;
+  }
+
+  /** @deprecated Use deleteSpace */
+  deleteProject(projectId: string): boolean {
+    return this.deleteSpace(projectId);
   }
 
   private mapThreadRow(row: Record<string, unknown>): Thread {

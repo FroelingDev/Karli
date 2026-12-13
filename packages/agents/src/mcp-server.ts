@@ -14,15 +14,30 @@ export interface KarliMcpBridge {
     proactive?: boolean;
   }): Promise<{ ok: boolean; seq?: number }>;
   noReply(params: { reason?: string }): Promise<{ ok: boolean }>;
-  memoryRead(params: { file?: KarliMemoryFile }): Promise<{ file: string; content: string }>;
+  memoryRead(params: {
+    file?: KarliMemoryFile;
+    spaceId?: string;
+  }): Promise<{ file: string; content: string }>;
   memoryWrite(params: {
     file: KarliMemoryFile;
     content: string;
     mode: "append" | "replace";
+    spaceId?: string;
   }): Promise<{ ok: boolean; file: string }>;
   memorySearch(params: {
     query: string;
   }): Promise<{ matches: Array<{ file: string; snippet: string }> }>;
+  spaceList(): Promise<{ spaces: Array<Record<string, unknown>> }>;
+  spaceCreate(params: {
+    name: string;
+    description?: string;
+    color?: string;
+    computerLabel?: string;
+    seedMemory?: string;
+  }): Promise<{ space?: Record<string, unknown>; error?: string }>;
+  spaceGet(params: {
+    spaceId: string;
+  }): Promise<Record<string, unknown>>;
   artifactCreate(params: {
     title: string;
     kind: ArtifactKind;
@@ -236,7 +251,8 @@ export const KARLI_MCP_TOOLS = [
   },
   {
     name: "karli_memory_read",
-    description: "Read Karli's durable human-readable Soul or Memory file (SOUL.md, USER.md, MEMORY.md, or daily).",
+    description:
+      "Read Karli's durable Soul/Memory (SOUL.md, USER.md, MEMORY.md, daily). Pass space_id to read a Space's private MEMORY.md instead of Main.",
     inputSchema: {
       type: "object",
       properties: {
@@ -245,13 +261,17 @@ export const KARLI_MCP_TOOLS = [
           enum: ["SOUL.md", "USER.md", "MEMORY.md", "daily"],
           description: "Which memory file to read (defaults to MEMORY.md).",
         },
+        space_id: {
+          type: "string",
+          description: "Optional Space id for private Space memory (use MEMORY.md).",
+        },
       },
     },
   },
   {
     name: "karli_memory_write",
     description:
-      "Save or update Karli's Soul (SOUL.md), user profile & preferences (USER.md), durable facts & decisions (MEMORY.md), or today's daily log (daily).",
+      "Save Main Soul/User/Memory/daily, or a Space's private MEMORY.md when space_id is set. Prefer Space memory for system-specific facts; keep Main for global prefs + Space index.",
     inputSchema: {
       type: "object",
       properties: {
@@ -266,19 +286,65 @@ export const KARLI_MCP_TOOLS = [
           enum: ["append", "replace"],
           description: "Whether to append or replace the file contents.",
         },
+        space_id: {
+          type: "string",
+          description: "Optional Space id — writes that Space's private memory.",
+        },
       },
       required: ["file", "content", "mode"],
     },
   },
   {
     name: "karli_memory_search",
-    description: "Search across all Karli durable memory files using full-text search.",
+    description: "Search across all Karli durable memory files (Main + Spaces) using full-text search.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", description: "Keywords or phrase to search for." },
       },
       required: ["query"],
+    },
+  },
+  {
+    name: "karli_space_list",
+    description:
+      "List Spaces (isolated memory + computer walls). The user talks only in ★ Main Chat; Spaces hold specialized systems like Sales or Content.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "karli_space_create",
+    description:
+      "Create a Space with its own memory + computer label. Use when the user starts a distinct ongoing system (outbound sales, LinkedIn posting, product work) or when you should suggest one. Conversation stays in Main Chat.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Short Space name, e.g. Sales." },
+        description: {
+          type: "string",
+          description: "What this Space is for.",
+        },
+        computer_label: {
+          type: "string",
+          description: "Label for the Space computer, e.g. Sales computer.",
+        },
+        color: { type: "string", description: "Optional hex accent color." },
+        seed_memory: {
+          type: "string",
+          description: "Initial Markdown to append into the Space MEMORY.md.",
+        },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "karli_space_get",
+    description: "Get one Space and its private MEMORY.md contents.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        space_id: { type: "string", description: "Space id from karli_space_list." },
+      },
+      required: ["space_id"],
     },
   },
   {
@@ -950,7 +1016,10 @@ export function createKarliMcpServer(bridge: KarliMcpBridge): Server {
 
       case "karli_memory_read": {
         const file = (args.file as KarliMemoryFile | undefined) ?? "MEMORY.md";
-        const res = await bridge.memoryRead({ file });
+        const res = await bridge.memoryRead({
+          file,
+          spaceId: typeof args.space_id === "string" ? args.space_id : undefined,
+        });
         return { content: [{ type: "text", text: JSON.stringify(res) }] };
       }
 
@@ -959,12 +1028,39 @@ export function createKarliMcpServer(bridge: KarliMcpBridge): Server {
           file: (args.file as KarliMemoryFile) ?? "MEMORY.md",
           content: String(args.content ?? ""),
           mode: args.mode === "replace" ? "replace" : "append",
+          spaceId: typeof args.space_id === "string" ? args.space_id : undefined,
         });
         return { content: [{ type: "text", text: JSON.stringify(res) }] };
       }
 
       case "karli_memory_search": {
         const res = await bridge.memorySearch({ query: String(args.query ?? "") });
+        return { content: [{ type: "text", text: JSON.stringify(res) }] };
+      }
+
+      case "karli_space_list": {
+        const res = await bridge.spaceList();
+        return { content: [{ type: "text", text: JSON.stringify(res) }] };
+      }
+
+      case "karli_space_create": {
+        const res = await bridge.spaceCreate({
+          name: String(args.name ?? ""),
+          description:
+            typeof args.description === "string" ? args.description : undefined,
+          color: typeof args.color === "string" ? args.color : undefined,
+          computerLabel:
+            typeof args.computer_label === "string" ? args.computer_label : undefined,
+          seedMemory:
+            typeof args.seed_memory === "string" ? args.seed_memory : undefined,
+        });
+        return { content: [{ type: "text", text: JSON.stringify(res) }] };
+      }
+
+      case "karli_space_get": {
+        const res = await bridge.spaceGet({
+          spaceId: String(args.space_id ?? ""),
+        });
         return { content: [{ type: "text", text: JSON.stringify(res) }] };
       }
 

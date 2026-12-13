@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { KarliMemoryFile } from "@karli/agents";
+import type { Space } from "@karli/protocol";
 import type { KarliDatabase } from "../storage/db.js";
 
 export interface MemoryFileEntry {
@@ -10,6 +11,7 @@ export interface MemoryFileEntry {
   description: string;
   content: string;
   updatedAt: string | null;
+  spaceId?: string;
 }
 
 const DEFAULT_SOUL_MD = `# Karli Soul
@@ -21,10 +23,11 @@ const DEFAULT_SOUL_MD = `# Karli Soul
 - I avoid robotic boilerplate, filler pleasantries, or walls of text unless detail is asked for.
 
 ## Core Principles
-- **Remember what matters:** Keep \`USER.md\` and \`MEMORY.md\` up to date with preferences, active projects, and corrections so the user never has to repeat themselves.
+- **Remember what matters:** Keep \`USER.md\` and \`MEMORY.md\` up to date with preferences, active spaces, and corrections so the user never has to repeat themselves.
 - **Act, don't just advise:** When I have the tools (virtual computer, browser, files, schedules, connected apps, artifacts), I take initiative and deliver finished results.
 - **Improve over time:** Turn repeatable workflows and user corrections into reusable skills in \`skills/\` so I get better every week.
 - **Protect trust:** Never expose secrets or passwords in plain chat, and ask before destructive or irreversible external actions.
+- **Spaces for systems:** When work needs its own memory, logins, or computer (Sales, Content, Product, …), create or use a Space. Keep ★ Main Chat as the single place the user talks to you.
 `;
 
 const DEFAULT_USER_MD = `# About the User
@@ -32,7 +35,7 @@ const DEFAULT_USER_MD = `# About the User
 ## Profile & Preferences
 - Communication style: Concise, direct, practical.
 
-## Active Projects & Goals
+## Active Spaces & Goals
 - (Karli will keep this updated as we work together.)
 `;
 
@@ -40,6 +43,18 @@ const DEFAULT_MEMORY_MD = `# Karli Durable Memory
 
 ## Key Decisions, Facts & Corrections
 - (Karli saves important durable context, recurring preferences, and lessons learned here.)
+
+## Space Index
+- (Karli keeps a short map of Spaces here: what each is for, and recent outcomes.)
+`;
+
+const DEFAULT_SPACE_MEMORY_MD = `# Space Memory
+
+## Purpose
+- (What this Space is for.)
+
+## Durable Context
+- (Facts, logins notes without secrets, decisions, and ongoing work for this Space only.)
 `;
 
 function clipSection(text: string, maxChars: number): string {
@@ -55,8 +70,8 @@ function isoDateOffset(daysAgo: number): string {
 
 /**
  * Manages Karli's Muse-style human-readable Markdown Soul & Memory files
- * (SOUL.md, USER.md, MEMORY.md, and daily/YYYY-MM-DD.md logs)
- * and keeps all of them indexed in SQLite FTS5 for instant semantic/keyword lookup.
+ * (global SOUL/USER/MEMORY/daily + per-Space MEMORY.md under memory/spaces/<id>/)
+ * and keeps them indexed in SQLite FTS5.
  */
 export class KarliMemoryStore {
   private readonly memoryDir: string;
@@ -66,10 +81,29 @@ export class KarliMemoryStore {
     this.memoryDir = join(dataDir, "memory");
     this.db = db;
     mkdirSync(join(this.memoryDir, "daily"), { recursive: true });
+    mkdirSync(join(this.memoryDir, "spaces"), { recursive: true });
     this.ensureSeedFiles();
+    this.ensureSpaceMemories();
   }
 
-  private resolveFile(file: KarliMemoryFile): { key: string; fullPath: string } {
+  private resolveFile(
+    file: KarliMemoryFile,
+    spaceId?: string | null,
+  ): { key: string; fullPath: string } {
+    if (spaceId) {
+      if (file === "daily") {
+        const today = isoDateOffset(0);
+        const key = `spaces/${spaceId}/daily/${today}.md`;
+        return { key, fullPath: join(this.memoryDir, key) };
+      }
+      const key = `spaces/${spaceId}/${file === "MEMORY.md" ? "MEMORY.md" : file}`;
+      // Spaces only use MEMORY.md (+ optional daily); map others to MEMORY.md
+      if (file === "SOUL.md" || file === "USER.md") {
+        const memKey = `spaces/${spaceId}/MEMORY.md`;
+        return { key: memKey, fullPath: join(this.memoryDir, memKey) };
+      }
+      return { key, fullPath: join(this.memoryDir, key) };
+    }
     if (file === "daily") {
       const today = isoDateOffset(0);
       const key = `daily/${today}.md`;
@@ -95,8 +129,24 @@ export class KarliMemoryStore {
     }
   }
 
-  read(file: KarliMemoryFile = "MEMORY.md"): { file: string; content: string } {
-    const { key, fullPath } = this.resolveFile(file);
+  ensureSpaceMemories(spaces?: Space[]): void {
+    const list = spaces ?? this.db.listProjects();
+    for (const space of list) {
+      const { key, fullPath } = this.resolveFile("MEMORY.md", space.id);
+      if (!existsSync(fullPath)) {
+        mkdirSync(dirname(fullPath), { recursive: true });
+        const seed = `${DEFAULT_SPACE_MEMORY_MD}\n## Space\n- Name: ${space.name}\n- Focus: ${space.description || space.computerLabel}\n`;
+        writeFileSync(fullPath, seed, "utf8");
+        this.db.upsertMemoryFts(key, seed);
+      }
+    }
+  }
+
+  read(
+    file: KarliMemoryFile = "MEMORY.md",
+    spaceId?: string | null,
+  ): { file: string; content: string } {
+    const { key, fullPath } = this.resolveFile(file, spaceId);
     if (!existsSync(fullPath)) {
       return { file: key, content: "" };
     }
@@ -116,8 +166,9 @@ export class KarliMemoryStore {
     file: KarliMemoryFile,
     content: string,
     mode: "append" | "replace",
+    spaceId?: string | null,
   ): { ok: boolean; file: string } {
-    const { key, fullPath } = this.resolveFile(file);
+    const { key, fullPath } = this.resolveFile(file, spaceId);
     mkdirSync(dirname(fullPath), { recursive: true });
 
     let nextContent = content;
@@ -132,7 +183,23 @@ export class KarliMemoryStore {
     return { ok: true, file: key };
   }
 
-  listFiles(): MemoryFileEntry[] {
+  listFiles(spaceId?: string | null): MemoryFileEntry[] {
+    if (spaceId) {
+      const { key, fullPath } = this.resolveFile("MEMORY.md", spaceId);
+      const exists = existsSync(fullPath);
+      return [
+        {
+          file: "MEMORY.md",
+          key,
+          label: "Space Memory",
+          description: "Private durable context for this Space only.",
+          content: exists ? readFileSync(fullPath, "utf8") : "",
+          updatedAt: exists ? statSync(fullPath).mtime.toISOString() : null,
+          spaceId,
+        },
+      ];
+    }
+
     const defs: Array<{
       file: KarliMemoryFile;
       label: string;
@@ -146,12 +213,12 @@ export class KarliMemoryStore {
       {
         file: "USER.md",
         label: "User",
-        description: "Who you are, preferences, active projects, and working style.",
+        description: "Who you are, preferences, active spaces, and working style.",
       },
       {
         file: "MEMORY.md",
         label: "Memory",
-        description: "Durable decisions, facts, and corrections across sessions.",
+        description: "Durable decisions, facts, and a map of all Spaces.",
       },
       {
         file: "daily",
@@ -179,11 +246,9 @@ export class KarliMemoryStore {
   }
 
   /**
-   * Builds a strictly bounded prompt context combining SOUL.md, USER.md, MEMORY.md,
-   * and recent daily highlights (today + yesterday) so Karli always knows who it is,
-   * who you are, and what happened recently without ever overflowing context.
+   * Main Chat prompt: global soul/user/memory + compact index of every Space's memory.
    */
-  getPromptContext(): string {
+  getPromptContext(activeSpaceId?: string | null): string {
     const sections: string[] = [];
 
     const soul = this.read("SOUL.md").content.trim();
@@ -198,7 +263,33 @@ export class KarliMemoryStore {
 
     const mem = this.read("MEMORY.md").content.trim();
     if (mem.length > 0) {
-      sections.push(`## Durable Memory (MEMORY.md)\n${clipSection(mem, 3_600)}`);
+      sections.push(`## Durable Memory (MEMORY.md)\n${clipSection(mem, 3_200)}`);
+    }
+
+    const spaces = this.db.listProjects();
+    if (spaces.length > 0) {
+      this.ensureSpaceMemories(spaces);
+      const lines: string[] = [
+        "Spaces are isolated memories + computers. The user talks only in ★ Main Chat; you create/use Spaces for specialized systems.",
+      ];
+      for (const space of spaces) {
+        const spaceMem = this.read("MEMORY.md", space.id).content.trim();
+        const budget = activeSpaceId === space.id ? 1_400 : 420;
+        lines.push(
+          `### Space: ${space.name} (${space.id})\n- Computer: ${space.computerLabel}\n- ${space.description || "No description"}\n${clipSection(spaceMem || "(empty space memory)", budget)}`,
+        );
+      }
+      sections.push(`## Spaces Index\n${lines.join("\n\n")}`);
+    }
+
+    const artifacts = this.db.listAllArtifacts().slice(0, 24);
+    if (artifacts.length > 0) {
+      const artLines = artifacts.map(
+        (a) => `- ${a.title} [${a.category ?? a.kind}] id=${a.id}`,
+      );
+      sections.push(
+        `## Artifacts Library (open via sidebar or Artifacts — never new chats)\n${artLines.join("\n")}`,
+      );
     }
 
     const today = this.readDailyByOffset(0);

@@ -243,7 +243,7 @@ export function ArtifactsPage({
       if (activeTeamFilter) setCreateTeamId(activeTeamFilter);
       return;
     }
-    // Claude Desktop 1-click flow: opens a dedicated new chat with this artifact immediately
+    // Create on Main Chat and open as a pane — never spawn a separate artifact chat.
     onLaunchNewArtifactChat(category, activeTeamFilter).catch(() => undefined);
   };
 

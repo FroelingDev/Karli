@@ -416,17 +416,62 @@ export class KarliOrchestrator {
       }
 
       case "memory_read":
-        return this.memory.read((params.file as KarliMemoryFile | undefined) ?? "MEMORY.md");
+        return this.memory.read(
+          (params.file as KarliMemoryFile | undefined) ?? "MEMORY.md",
+          typeof params.spaceId === "string" ? params.spaceId : null,
+        );
 
       case "memory_write":
         return this.memory.write(
           (params.file as KarliMemoryFile) ?? "MEMORY.md",
           String(params.content ?? ""),
           params.mode === "replace" ? "replace" : "append",
+          typeof params.spaceId === "string" ? params.spaceId : null,
         );
 
       case "memory_search":
         return this.memory.search(String(params.query ?? ""));
+
+      case "space_list":
+        this.memory.ensureSpaceMemories();
+        return { spaces: this.db.listSpaces() };
+
+      case "space_create": {
+        const name = String(params.name ?? "").trim();
+        if (!name) return { error: "name is required" };
+        const space = this.db.createSpace({
+          name,
+          description:
+            typeof params.description === "string" ? params.description : "",
+          color: typeof params.color === "string" ? params.color : undefined,
+          computerLabel:
+            typeof params.computerLabel === "string"
+              ? params.computerLabel
+              : undefined,
+        });
+        this.memory.ensureSpaceMemories([space]);
+        if (typeof params.seedMemory === "string" && params.seedMemory.trim()) {
+          this.memory.write("MEMORY.md", params.seedMemory.trim(), "append", space.id);
+        }
+        // Keep Main MEMORY.md space index fresh
+        this.memory.write(
+          "MEMORY.md",
+          `- Space created: **${space.name}** (${space.id}) — ${space.description || space.computerLabel}`,
+          "append",
+        );
+        this.broadcast({ type: "app_state_sync", spaces: this.db.listSpaces() });
+        return { space };
+      }
+
+      case "space_get": {
+        const spaceId = String(params.spaceId ?? "");
+        const space = this.db.getSpace(spaceId);
+        if (!space) return { error: "Space not found" };
+        return {
+          space,
+          memory: this.memory.read("MEMORY.md", space.id),
+        };
+      }
 
       case "artifact_create": {
         const teamId = typeof params.teamId === "string" && params.teamId ? params.teamId : null;

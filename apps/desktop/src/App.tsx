@@ -50,7 +50,7 @@ import {
   ScheduleGlassIcon,
   SearchGlassIcon,
   SendGlassIcon,
-  SlidersGlassIcon,
+  SpaceGlassIcon,
   StarBadgeGlassIcon,
   SwatchesGlassIcon,
   ThreadGlassIcon,
@@ -95,7 +95,13 @@ import {
   type SupabaseAuthState,
 } from "./hooks/useSupabaseAuth.js";
 
-type ActiveModal = "none" | "settings" | "plugins" | "artifacts" | "schedules";
+type ActiveModal =
+  | "none"
+  | "settings"
+  | "plugins"
+  | "artifacts"
+  | "schedules"
+  | "spaces";
 
 const REACTIONS_STORAGE_KEY = "karli_message_reactions_v1";
 
@@ -215,6 +221,7 @@ function KarliWorkspace({
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
   const [openArtifactIds, setOpenArtifactIds] = React.useState<string[]>([]);
   const [openArtifactId, setOpenArtifactId] = React.useState<string | null>(null);
+  const [selectedSpaceId, setSelectedSpaceId] = React.useState<string | null>(null);
   const [artifactLayout, setArtifactLayout] = React.useState<"split" | "full">("split");
   const [splitPercent, setSplitPercent] = React.useState<number>(38);
   const [isSplitResizing, setIsSplitResizing] = React.useState(false);
@@ -342,10 +349,16 @@ function KarliWorkspace({
     compactThread,
     connectChannel,
     disconnectChannel,
+    createSpace,
+    deleteSpace,
   } = useDaemonConnection({
     onNavigatePage: (page) => {
       if (page === "settings") {
         openSettingsModal("models");
+        return;
+      }
+      if (page === "spaces") {
+        setActiveModal("spaces");
         return;
       }
       if (page === "plugins" || page === "artifacts" || page === "schedules") {
@@ -761,6 +774,17 @@ function KarliWorkspace({
     [snapshot.artifactsById],
   );
 
+  const allSpaces = React.useMemo(
+    () =>
+      Object.values(snapshot.spaces).sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      ),
+    [snapshot.spaces],
+  );
+  const selectedSpace = selectedSpaceId
+    ? snapshot.spaces[selectedSpaceId]
+    : undefined;
+
   const allTeams = React.useMemo(
     () =>
       Object.values(snapshot.teams).sort((a, b) =>
@@ -914,6 +938,7 @@ function KarliWorkspace({
     sendPrompt,
   ]);
 
+  // Artifacts open as panes/tabs over the current chat — never spawn or jump to a new chat.
   const handleOpenArtifactFullScreen = React.useCallback(
     (artifact: { id: string; threadId: string }, layout?: "split" | "full") => {
       const fullArt = snapshot.artifactsById[artifact.id];
@@ -922,7 +947,9 @@ function KarliWorkspace({
         (fullArt
           ? getArtifactTemplateDefinition(inferArtifactCategory(fullArt)).defaultLayout
           : "split");
-      setActiveThreadId(artifact.threadId);
+      if (mainThread) {
+        setActiveThreadId(mainThread.id);
+      }
       setOpenArtifactIds((prev) =>
         prev.includes(artifact.id) ? prev : [...prev, artifact.id],
       );
@@ -931,14 +958,16 @@ function KarliWorkspace({
       setActiveModal("none");
       setInspectorOpen(false);
     },
-    [setActiveThreadId, snapshot.artifactsById],
+    [mainThread, setActiveThreadId, snapshot.artifactsById],
   );
 
   const handleOpenMultipleArtifacts = React.useCallback(
     (artifactsToOpen: Artifact[], layout: "split" | "full" = "full") => {
       if (artifactsToOpen.length === 0) return;
       const first = artifactsToOpen[0]!;
-      setActiveThreadId(first.threadId);
+      if (mainThread) {
+        setActiveThreadId(mainThread.id);
+      }
       setOpenArtifactIds((prev) => {
         const merged = [...prev];
         for (const a of artifactsToOpen) {
@@ -951,7 +980,7 @@ function KarliWorkspace({
       setActiveModal("none");
       setInspectorOpen(false);
     },
-    [setActiveThreadId],
+    [mainThread, setActiveThreadId],
   );
 
   const handleCloseArtifactTab = React.useCallback(
@@ -981,12 +1010,12 @@ function KarliWorkspace({
   const handleLaunchNewArtifactChat = React.useCallback(
     async (category: ArtifactCategory, teamId?: string | null) => {
       const def = getArtifactTemplateDefinition(category);
-      const createdThread = await createThread(
-        modelSettings.primary.driver,
-        def.defaultThreadTitle,
-      );
-      const targetThreadId = createdThread?.id ?? activeThreadId ?? mainThread?.id;
+      const targetThreadId = mainThread?.id ?? activeThreadId;
       if (!targetThreadId) return;
+
+      if (mainThread) {
+        setActiveThreadId(mainThread.id);
+      }
 
       const art = await createArtifact({
         threadId: targetThreadId,
@@ -1008,10 +1037,9 @@ function KarliWorkspace({
       }
     },
     [
-      createThread,
-      modelSettings.primary.driver,
       activeThreadId,
-      mainThread?.id,
+      mainThread,
+      setActiveThreadId,
       createArtifact,
       currentUserName,
     ],
@@ -1138,13 +1166,11 @@ function KarliWorkspace({
       title?: string;
       teamId?: string | null;
     }): Promise<Artifact[]> => {
-      const firstDef = getArtifactTemplateDefinition(input.categories[0] ?? "docs");
-      const createdThread = await createThread(
-        modelSettings.primary.driver,
-        input.title?.trim() || firstDef.defaultThreadTitle,
-      );
-      const targetThreadId = createdThread?.id ?? activeThreadId ?? mainThread?.id;
+      const targetThreadId = mainThread?.id ?? activeThreadId;
       if (!targetThreadId) return [];
+      if (mainThread) {
+        setActiveThreadId(mainThread.id);
+      }
       const created: Artifact[] = [];
       for (const cat of input.categories) {
         const label = cat.charAt(0).toUpperCase() + cat.slice(1);
@@ -1168,7 +1194,13 @@ function KarliWorkspace({
       }
       return created;
     },
-    [createThread, modelSettings.primary.driver, activeThreadId, mainThread?.id, createArtifact, currentUserName],
+    [
+      activeThreadId,
+      mainThread,
+      setActiveThreadId,
+      createArtifact,
+      currentUserName,
+    ],
   );
 
   const handleCreateWithKarli = React.useCallback(
@@ -1178,30 +1210,28 @@ function KarliWorkspace({
       prompt: string;
       teamId?: string | null;
     }) => {
-      const firstDef = getArtifactTemplateDefinition(input.categories[0] ?? "docs");
-      createThread(
-        modelSettings.primary.driver,
-        input.title?.trim() || firstDef.defaultThreadTitle,
-      )
-        .then((createdThread) => {
-          const targetThreadId = createdThread?.id ?? activeThreadId ?? mainThread?.id;
-          if (!targetThreadId) return;
-          const catList = input.categories.join(", ");
-          const titleHint = input.title ? ` titled "${input.title}"` : "";
-          const teamTag = input.teamId ? ` [team:${input.teamId}]` : "";
-          const structuredPrompt =
-            input.categories.length > 1
-              ? `Create ${input.categories.length} collaborative artifacts (${catList})${titleHint}: ${input.prompt}${teamTag}`
-              : `Create a ${catList} artifact${titleHint}: ${input.prompt}${teamTag}`;
+      const targetThreadId = mainThread?.id ?? activeThreadId;
+      if (!targetThreadId) return;
+      const catList = input.categories.join(", ");
+      const titleHint = input.title ? ` titled "${input.title}"` : "";
+      const teamTag = input.teamId ? ` [team:${input.teamId}]` : "";
+      const structuredPrompt =
+        input.categories.length > 1
+          ? `Create ${input.categories.length} collaborative artifacts (${catList})${titleHint}: ${input.prompt}${teamTag}`
+          : `Create a ${catList} artifact${titleHint}: ${input.prompt}${teamTag}`;
 
-          setActiveModal("none");
-          setActiveThreadId(targetThreadId);
-          setArtifactLayout("split");
-          sendPrompt(targetThreadId, structuredPrompt, modelSettings.primary.driver);
-        })
-        .catch(() => undefined);
+      setActiveModal("none");
+      setActiveThreadId(targetThreadId);
+      setArtifactLayout("split");
+      sendPrompt(targetThreadId, structuredPrompt, modelSettings.primary.driver);
     },
-    [createThread, modelSettings.primary.driver, activeThreadId, mainThread?.id, sendPrompt, setActiveThreadId],
+    [
+      modelSettings.primary.driver,
+      activeThreadId,
+      mainThread?.id,
+      sendPrompt,
+      setActiveThreadId,
+    ],
   );
 
   const handleQuickCreateArtifactTab = React.useCallback(
@@ -1252,6 +1282,43 @@ function KarliWorkspace({
           <ShareFlowDialog thread={activeThread} events={rawEvents} />
         </div>
       </div>
+
+      {selectedSpace ? (
+        <div className="karli-space-context-banner">
+          <span
+            className="karli-space-context-swatch"
+            style={{ background: selectedSpace.color }}
+            aria-hidden="true"
+          />
+          <div className="karli-space-context-copy">
+            <strong>{selectedSpace.name}</strong>
+            <span>
+              {selectedSpace.description || selectedSpace.computerLabel} · own
+              memory · chat stays with {characterName}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="karli-glass-btn"
+            onClick={() => setSelectedSpaceId(null)}
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            className="karli-glass-btn"
+            title="Delete Space"
+            onClick={() => {
+              if (!window.confirm(`Delete Space “${selectedSpace.name}”?`)) return;
+              deleteSpace(selectedSpace.id)
+                .then(() => setSelectedSpaceId(null))
+                .catch(() => undefined);
+            }}
+          >
+            <TrashGlassIcon size={14} />
+          </button>
+        </div>
+      ) : null}
 
       <KarliMessageStream className="karli-message-scroller">
         <div
@@ -1875,13 +1942,21 @@ function KarliWorkspace({
             </Button>
 
             <Button
-              aria-label="New chat"
-              title="New chat"
+              aria-label="New Space"
+              title="New Space (or ask Karli)"
               className="karli-glass-icon-btn"
               onClick={() => {
-                setActiveModal("none");
-                setOpenArtifactId(null);
-                createThread(modelSettings.primary.driver);
+                const name = window.prompt("Name this Space (e.g. Sales, Content)");
+                if (!name?.trim()) return;
+                createSpace({ name: name.trim() })
+                  .then((space) => {
+                    if (!space) return;
+                    setSelectedSpaceId(space.id);
+                    setActiveModal("none");
+                    setOpenArtifactId(null);
+                    if (mainThread) setActiveThreadId(mainThread.id);
+                  })
+                  .catch(() => undefined);
               }}
             >
               <PlusGlassIcon size={16} />
@@ -1898,7 +1973,10 @@ function KarliWorkspace({
               aria-label="Karli Main Chat"
               className="karli-glass-btn karli-hero-bot-tile"
               data-active={
-                activeModal === "none" && !openArtifact && isMainChatActive
+                activeModal === "none" &&
+                !openArtifact &&
+                isMainChatActive &&
+                !selectedSpaceId
                   ? "true"
                   : "false"
               }
@@ -1906,6 +1984,7 @@ function KarliWorkspace({
                 setActiveModal("none");
                 setActiveThreadId(mainThread.id);
                 setOpenArtifactId(null);
+                setSelectedSpaceId(null);
               }}
             >
               <div className="karli-hero-bot-avatar">
@@ -1925,7 +2004,7 @@ function KarliWorkspace({
           </div>
         ) : null}
 
-        {/* Workspace options underneath Karli: Scheduled Tasks, Plugins, Artifacts */}
+        {/* Workspace options: Scheduled Tasks + Artifacts (Plugins lives in the footer) */}
         <div className="karli-sidebar-options">
           <button
             type="button"
@@ -1935,6 +2014,7 @@ function KarliWorkspace({
             data-active={activeModal === "schedules" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
+              setSelectedSpaceId(null);
               setActiveModal("schedules");
             }}
           >
@@ -1949,34 +2029,13 @@ function KarliWorkspace({
 
           <button
             type="button"
-            title="Plugins"
-            aria-label="Plugins"
-            className="karli-sidebar-option-row"
-            data-active={activeModal === "plugins" ? "true" : "false"}
-            onClick={() => {
-              setInspectorOpen(false);
-              setActiveModal("plugins");
-            }}
-          >
-            <span className="karli-sidebar-option-icon">
-              <PluginsGlassIcon size={16} />
-            </span>
-            <span className="karli-sidebar-option-label">Plugins</span>
-            {plugins.filter((p) => p.enabled).length > 0 ? (
-              <span className="karli-schedule-count">
-                {plugins.filter((p) => p.enabled).length}
-              </span>
-            ) : null}
-          </button>
-
-          <button
-            type="button"
             title="Artifacts"
             aria-label="Artifacts"
             className="karli-sidebar-option-row"
             data-active={activeModal === "artifacts" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
+              setSelectedSpaceId(null);
               setActiveModal("artifacts");
             }}
           >
@@ -1990,55 +2049,71 @@ function KarliWorkspace({
           </button>
         </div>
 
-        {/* Pinned & recent chats underneath */}
-        <nav className="karli-thread-list" aria-label="Chats">
-          {pinnedThreads.length > 0 ? (
-            <div className="karli-pinned-group">
-              <div className="karli-section-header-row karli-pinned-header">
-                <span className="karli-section-label karli-pinned-section-label">
-                  <PinGlassIcon size={11} filled />
-                  <span>Pinned</span>
-                </span>
-                <span className="karli-section-count">{pinnedThreads.length}</span>
-              </div>
-              {pinnedThreads.map(renderSidebarThreadRow)}
-            </div>
-          ) : null}
-
+        {/* Spaces = isolated memory + computer walls (not separate chats) */}
+        <nav className="karli-thread-list" aria-label="Spaces">
           <div className="karli-section-header-row">
-            <span className="karli-section-label">Chats</span>
-            {unpinnedThreads.length > 0 ? (
-              <span className="karli-section-count">{unpinnedThreads.length}</span>
+            <span className="karli-section-label">Spaces</span>
+            {allSpaces.length > 0 ? (
+              <span className="karli-section-count">{allSpaces.length}</span>
             ) : null}
           </div>
 
-          {sessionThreads.length === 0 ? (
+          {allSpaces.length === 0 ? (
             <div className="karli-sessions-empty">
-              Tap + above to start a new chat session.
-            </div>
-          ) : unpinnedThreads.length === 0 ? (
-            <div className="karli-sessions-empty">
-              All active chats are pinned above.
+              Ask Karli to create a Space, or tap + — each Space gets its own memory.
             </div>
           ) : (
-            unpinnedThreads.map(renderSidebarThreadRow)
+            allSpaces.map((space) => {
+              const isActive =
+                activeModal === "none" &&
+                !openArtifact &&
+                selectedSpaceId === space.id;
+              return (
+                <button
+                  key={space.id}
+                  type="button"
+                  className="karli-thread-row"
+                  data-active={isActive ? "true" : "false"}
+                  title={space.description || space.computerLabel}
+                  onClick={() => {
+                    setActiveModal("none");
+                    setOpenArtifactId(null);
+                    setSelectedSpaceId(space.id);
+                    if (mainThread) setActiveThreadId(mainThread.id);
+                  }}
+                >
+                  <span
+                    className="karli-thread-avatar"
+                    style={{ background: space.color }}
+                    aria-hidden="true"
+                  >
+                    <SpaceGlassIcon size={14} />
+                  </span>
+                  <span className="karli-thread-copy">
+                    <span className="karli-thread-title">{space.name}</span>
+                    <span className="karli-thread-meta">{space.computerLabel}</span>
+                  </span>
+                </button>
+              );
+            })
           )}
 
-          {archivedThreads.length > 0 ? (
+          {sessionThreads.length > 0 ? (
             <div className="karli-archived-group">
               <button
                 type="button"
                 className="karli-archived-toggle"
                 aria-expanded={archivedExpanded}
-                title={`Archived chats (${archivedThreads.length})`}
+                title={`Side chats (${sessionThreads.length})`}
                 onClick={() => setArchivedExpanded((prev) => !prev)}
               >
-                <ArchiveGlassIcon size={13} />
-                <span className="karli-archived-toggle-label">Archived</span>
-                <span className="karli-section-count">{archivedThreads.length}</span>
+                <ThreadGlassIcon size={13} />
+                <span className="karli-archived-toggle-label">Side chats</span>
+                <span className="karli-section-count">{sessionThreads.length}</span>
               </button>
               {archivedExpanded ? (
                 <div className="karli-archived-list">
+                  {[...pinnedThreads, ...unpinnedThreads].map(renderSidebarThreadRow)}
                   {archivedThreads.map(renderSidebarThreadRow)}
                 </div>
               ) : null}
@@ -2068,13 +2143,22 @@ function KarliWorkspace({
           />
 
           <Button
-            aria-label="Open Settings"
-            title="Settings"
+            aria-label="Open Plugins"
+            title="Plugins"
             className="karli-glass-icon-btn"
-            data-active={activeModal === "settings" ? "true" : "false"}
-            onClick={() => openSettingsModal("appearance")}
+            data-active={activeModal === "plugins" ? "true" : "false"}
+            onClick={() => {
+              setInspectorOpen(false);
+              setSelectedSpaceId(null);
+              setActiveModal("plugins");
+            }}
           >
-            <SlidersGlassIcon size={15} />
+            <PluginsGlassIcon size={15} />
+            {plugins.filter((p) => p.enabled).length > 0 ? (
+              <span className="karli-footer-plugins-count">
+                {plugins.filter((p) => p.enabled).length}
+              </span>
+            ) : null}
           </Button>
         </div>
 
@@ -2135,9 +2219,16 @@ function KarliWorkspace({
             onDeleteArtifact={handleDeleteArtifact}
             onQuickCreateArtifact={handleQuickCreateArtifactTab}
             onToggleLayout={() => setArtifactLayout("split")}
-            onSendToKarli={(text, attachments) =>
-              sendPrompt(activeThreadId, text, activeThread?.activeDriver, attachments)
-            }
+            onSendToKarli={(text, attachments) => {
+              const homeId = mainThread?.id ?? activeThreadId;
+              if (!homeId) return;
+              sendPrompt(
+                homeId,
+                text,
+                mainThread?.activeDriver ?? activeThread?.activeDriver,
+                attachments,
+              );
+            }}
             onUploadAttachment={uploadAttachment}
             onClose={() => setOpenArtifactId(null)}
           />
@@ -2204,9 +2295,16 @@ function KarliWorkspace({
                 onDeleteArtifact={handleDeleteArtifact}
                 onQuickCreateArtifact={handleQuickCreateArtifactTab}
                 onToggleLayout={() => setArtifactLayout("full")}
-                onSendToKarli={(text, attachments) =>
-                  sendPrompt(activeThreadId, text, activeThread?.activeDriver, attachments)
-                }
+                onSendToKarli={(text, attachments) => {
+                  const homeId = mainThread?.id ?? activeThreadId;
+                  if (!homeId) return;
+                  sendPrompt(
+                    homeId,
+                    text,
+                    mainThread?.activeDriver ?? activeThread?.activeDriver,
+                    attachments,
+                  );
+                }}
                 onUploadAttachment={uploadAttachment}
                 onClose={() => setOpenArtifactId(null)}
               />

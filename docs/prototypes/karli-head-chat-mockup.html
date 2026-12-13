@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Karli — Head chat mockup</title>
+<style>
+  :root {
+    --bg: var(--background);
+    --fg: var(--foreground);
+    --muted: var(--muted);
+    --muted-fg: var(--muted-foreground);
+    --card: var(--card);
+    --card-fg: var(--card-foreground);
+    --border: var(--border);
+    --primary: var(--primary);
+    --primary-fg: var(--primary-foreground);
+    --accent: var(--accent);
+    --accent-fg: var(--accent-foreground);
+    --success: var(--success);
+    --success-fg: var(--success-foreground);
+    --warning: var(--warning);
+    --warning-fg: var(--warning-foreground);
+    --info: var(--info);
+    --info-fg: var(--info-foreground);
+    --radius: var(--radius);
+    --font: var(--font-sans);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font);
+    color: var(--fg);
+    background: transparent;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    max-width: 712px;
+    margin: 0 auto;
+  }
+
+  .panel {
+    background: var(--card);
+    color: var(--card-fg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 520px;
+  }
+
+  .brand {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    margin-bottom: 8px;
+  }
+
+  .nav-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted-fg);
+    margin: 10px 0 4px;
+  }
+
+  .nav-item {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fg);
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: calc(var(--radius) - 2px);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    width: 100%;
+  }
+  .nav-item:hover { background: var(--muted); }
+  .nav-item.active {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .nav-item .sub {
+    display: block;
+    font-size: 10.5px;
+    color: var(--muted-fg);
+    font-weight: 400;
+    margin-top: 2px;
+  }
+
+  .main {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 520px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .topbar h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .topbar p {
+    margin: 2px 0 0;
+    font-size: 11.5px;
+    color: var(--muted-fg);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    padding: 5px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--muted);
+    color: var(--muted-fg);
+    white-space: nowrap;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+  }
+
+  .guide {
+    background: color-mix(in srgb, var(--info) 12%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--info) 35%, var(--border));
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--fg);
+  }
+  .guide strong { color: var(--info-fg); }
+  .guide-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .step-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--fg);
+    font: inherit;
+    font-size: 11.5px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .step-btn.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: transparent;
+  }
+
+  .chat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 280px;
+  }
+
+  .bubble {
+    max-width: 92%;
+    padding: 10px 12px;
+    border-radius: 14px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-bottom-right-radius: 5px;
+  }
+  .bubble.karli {
+    align-self: flex-start;
+    background: var(--muted);
+    color: var(--fg);
+    border-bottom-left-radius: 5px;
+  }
+  .bubble .who {
+    font-size: 10.5px;
+    opacity: 0.75;
+    margin-bottom: 3px;
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card {
+    border: 1px solid var(--border);
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .card-title {
+    font-size: 12.5px;
+    font-weight: 650;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+  .badge.run {
+    background: color-mix(in srgb, var(--info) 18%, transparent);
+    color: var(--info-fg);
+  }
+  .badge.ask {
+    background: color-mix(in srgb, var(--warning) 18%, transparent);
+    color: var(--warning-fg);
+  }
+  .badge.done {
+    background: color-mix(in srgb, var(--success) 18%, transparent);
+    color: var(--success-fg);
+  }
+  .card-body {
+    font-size: 12px;
+    color: var(--muted-fg);
+    line-height: 1.4;
+  }
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--muted);
+    color: var(--fg);
+    font: inherit;
+    font-size: 11.5px;
+    padding: 6px 10px;
+    border-radius: calc(var(--radius) - 2px);
+    cursor: pointer;
+  }
+  .btn.primary {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: transparent;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .composer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    border: 1px solid var(--border);
+    background: var(--muted);
+    border-radius: 999px;
+    padding: 6px 6px 6px 14px;
+  }
+  .composer input {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    outline: none;
+    min-width: 0;
+  }
+  .composer button {
+    appearance: none;
+    border: 0;
+    background: var(--primary);
+    color: var(--primary-fg);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .org {
+    display: none;
+    margin-top: 4px;
+  }
+  .org.show { display: block; }
+  .org-title {
+    font-size: 11px;
+    color: var(--muted-fg);
+    margin-bottom: 8px;
+  }
+  .org-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .org-chip {
+    border: 1px dashed var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 8px;
+    font-size: 11px;
+    background: color-mix(in srgb, var(--muted) 70%, transparent);
+  }
+  .org-chip b { display: block; font-size: 11.5px; margin-bottom: 2px; }
+  .org-chip span { color: var(--muted-fg); }
+
+  .fade-in { animation: fade 0.28s ease; }
+  @keyframes fade {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="panel sidebar" id="sidebar">
+      <div class="brand">Karli</div>
+      <div class="nav-label">Company</div>
+      <button class="nav-item" data-view="home" type="button">
+        Company Home
+        <span class="sub">What’s happening</span>
+      </button>
+      <div class="nav-label">Projects</div>
+      <button class="nav-item active" data-view="sales" type="button">
+        ★ Sales
+        <span class="sub">Head of Sales</span>
+      </button>
+      <button class="nav-item" data-view="content" type="button">
+        Content
+        <span class="sub">Head of Content</span>
+      </button>
+      <button class="nav-item" data-view="product" type="button">
+        Product
+        <span class="sub">Head of Product</span>
+      </button>
+      <div class="nav-label">Not in sidebar</div>
+      <div class="org-chip" style="margin-top:2px">
+        Specialists stay under the Head.<br />
+        You don’t jump to them.
+      </div>
+    </aside>
+
+    <section class="panel main">
+      <div class="topbar">
+        <div>
+          <h1 id="view-title">Head of Sales</h1>
+          <p id="view-sub">One chat. Specialists work underneath.</p>
+        </div>
+        <div class="pill"><span class="dot"></span> 4 runs live</div>
+      </div>
+
+      <div class="guide" id="guide">
+        <div id="guide-text"><strong>Step 1 — Stay in one Head chat.</strong> You talk to Head of Sales only. No bot hopping.</div>
+        <div class="guide-steps" id="steps">
+          <button class="step-btn active" data-step="1" type="button">1 · One chat</button>
+          <button class="step-btn" data-step="2" type="button">2 · Parallel work</button>
+          <button class="step-btn" data-step="3" type="button">3 · Approve</button>
+          <button class="step-btn" data-step="4" type="button">4 · Org under Hood</button>
+        </div>
+      </div>
+
+      <div class="chat" id="chat"></div>
+
+      <div class="org" id="org">
+        <div class="org-title">Sales org (configured once — you don’t navigate these)</div>
+        <div class="org-grid">
+          <div class="org-chip"><b>Prospector</b><span>LinkedIn + CRM scrape</span></div>
+          <div class="org-chip"><b>Writer</b><span>Posts & sequences</span></div>
+          <div class="org-chip"><b>Replies & Meetings</b><span>Inbox + calendar</span></div>
+          <div class="org-chip"><b>Video (Fluos)</b><span>Daily clip routine</span></div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <input id="composer" readonly value="Run outbound this week + post LinkedIn daily" />
+        <button type="button" title="Send" aria-label="Send">↑</button>
+      </div>
+    </section>
+  </div>
+
+<script>
+  const guideCopy = {
+    1: "<strong>Step 1 — Stay in one Head chat.</strong> Muse simplicity: you only talk here. Specialists exist, but they’re not places you open.",
+    2: "<strong>Step 2 — Parallelism without chaos.</strong> Head fans work out to Prospector, Writer, Video… Status returns as cards in this same chat.",
+    3: "<strong>Step 3 — You approve, not babysit.</strong> Risky or public actions pause as cards. No jumping between bots to check who finished.",
+    4: "<strong>Step 4 — GrokBot power, Muse face.</strong> Projects are walls (memory, logins, computers). Company Home aggregates Heads. Specialists stay under the hood."
+  };
+
+  const views = {
+    sales: {
+      title: "Head of Sales",
+      sub: "One chat. Specialists work underneath.",
+      composer: "Run outbound this week + post LinkedIn daily",
+      runs: "4 runs live"
+    },
+    content: {
+      title: "Head of Content",
+      sub: "Project wall for LinkedIn + brand voice.",
+      composer: "Draft this week’s LinkedIn series",
+      runs: "1 routine tonight"
+    },
+    product: {
+      title: "Head of Product",
+      sub: "Separate memory & tools from Sales.",
+      composer: "Summarize customer feedback from Slack",
+      runs: "Idle"
+    },
+    home: {
+      title: "Company Home",
+      sub: "Cross-domain inbox — not a bot roster.",
+      composer: "What’s blocked across Sales and Content?",
+      runs: "2 needs you"
+    }
+  };
+
+  function salesStep(step) {
+    const chat = document.getElementById("chat");
+    const org = document.getElementById("org");
+    org.classList.toggle("show", step === 4);
+
+    if (step === 1) {
+      chat.innerHTML = `
+        <div class="bubble user fade-in">Run outbound this week + post LinkedIn daily. Keep me in one place — don’t make me manage bots.</div>
+        <div class="bubble karli fade-in"><div class="who">Karli · Head of Sales</div>On it. I’ll keep everything in this chat and fan work to the Sales specialists.</div>`;
+      return;
+    }
+
+    if (step === 2) {
+      chat.innerHTML = `
+        <div class="bubble user">Run outbound this week + post LinkedIn daily…</div>
+        <div class="bubble karli"><div class="who">Karli · Head of Sales</div>Spawning 4 specialist runs in parallel. You’ll see progress here.</div>
+        <div class="cards fade-in">
+          <div class="card">
+            <div class="card-head"><div class="card-title">Prospector</div><span class="badge run">running</span></div>
+            <div class="card-body">Scanning ICP list · 12 leads so far · using Sales LinkedIn profile</div>
+            <div class="card-actions"><button class="btn" type="button">Open browser</button></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title">Writer</div><span class="badge run">running</span></div>
+            <div class="card-body">Drafting LinkedIn post + 5 outbound openers from brand voice</div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title">Video · Fluos</div><span class="badge run">running</span></div>
+            <div class="card-body">Rendering 20s clip for tomorrow’s post</div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    if (step === 3) {
+      chat.innerHTML = `
+        <div class="bubble karli"><div class="who">Karli · Head of Sales</div>Three things need you. Still one chat — no hopping.</div>
+        <div class="cards fade-in">
+          <div class="card">
+            <div class="card-head"><div class="card-title">Writer · LinkedIn draft</div><span class="badge ask">approve?</span></div>
+            <div class="card-body">“Most outbound dies in the follow-up. Here’s our 3-touch system…”</div>
+            <div class="card-actions">
+              <button class="btn primary" type="button" id="approve">Approve & schedule</button>
+              <button class="btn" type="button">Edit</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title">Prospector</div><span class="badge done">done</span></div>
+            <div class="card-body">12 ICP leads ready · attached CSV + CRM notes</div>
+            <div class="card-actions"><button class="btn" type="button">Open artifact</button></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title">Replies & Meetings</div><span class="badge ask">needs login</span></div>
+            <div class="card-body">Take control to finish Gmail SSO — then I’ll hand back</div>
+            <div class="card-actions"><button class="btn primary" type="button">Take control</button></div>
+          </div>
+        </div>`;
+      queueMicrotask(() => {
+        const a = document.getElementById("approve");
+        if (a) a.onclick = () => {
+          a.textContent = "Scheduled ✓";
+          a.disabled = true;
+        };
+      });
+      return;
+    }
+
+    // step 4
+    chat.innerHTML = `
+      <div class="bubble karli fade-in"><div class="who">Karli · Head of Sales</div>
+        Best of both: Muse face (this chat) + GrokBot muscle (specialists with instructions, profiles, routines).<br/><br/>
+        Projects wall off Sales vs Content. Company Home only aggregates Heads. You never babysit a bot roster.
+      </div>
+      <div class="cards fade-in">
+        <div class="card">
+          <div class="card-head"><div class="card-title">Why this wins</div><span class="badge done">design</span></div>
+          <div class="card-body">
+            • No jumping · one Head inbox<br/>
+            • Real specialization under the hood<br/>
+            • Parallel runs without cognitive chaos<br/>
+            • Promote a specialist to a direct line only if you want
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function homeView() {
+    document.getElementById("org").classList.remove("show");
+    document.getElementById("chat").innerHTML = `
+      <div class="bubble karli fade-in"><div class="who">Karli · Company Home</div>Across projects:</div>
+      <div class="cards fade-in">
+        <div class="card">
+          <div class="card-head"><div class="card-title">Sales</div><span class="badge ask">needs you</span></div>
+          <div class="card-body">LinkedIn draft waiting for approve · Gmail takeover pending</div>
+          <div class="card-actions"><button class="btn primary" type="button" data-jump="sales">Open Head of Sales</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div class="card-title">Content</div><span class="badge run">routine</span></div>
+          <div class="card-body">Daily LinkedIn post queued for 9:00</div>
+        </div>
+      </div>`;
+    document.querySelector("[data-jump='sales']")?.addEventListener("click", () => setView("sales"));
+  }
+
+  function contentView() {
+    document.getElementById("org").classList.remove("show");
+    document.getElementById("chat").innerHTML = `
+      <div class="bubble user fade-in">Keep posting daily. Use the Sales wins from this week as proof.</div>
+      <div class="bubble karli fade-in"><div class="who">Karli · Head of Content</div>Separate project wall — own brand memory & LinkedIn profile. I can pull a summary from Sales Head without mixing systems.</div>
+      <div class="cards fade-in">
+        <div class="card">
+          <div class="card-head"><div class="card-title">Poster routine</div><span class="badge run">scheduled</span></div>
+          <div class="card-body">Every weekday 09:00 · Writer → Poster · approval before publish</div>
+        </div>
+      </div>`;
+  }
+
+  function productView() {
+    document.getElementById("org").classList.remove("show");
+    document.getElementById("chat").innerHTML = `
+      <div class="bubble karli fade-in"><div class="who">Karli · Head of Product</div>Different wall: GitHub, Linear, customer memory. Same Muse face — Head chat only.</div>`;
+  }
+
+  let step = 1;
+  let view = "sales";
+
+  function setStep(n) {
+    step = n;
+    document.querySelectorAll(".step-btn").forEach(b => {
+      b.classList.toggle("active", Number(b.dataset.step) === n);
+    });
+    document.getElementById("guide-text").innerHTML = guideCopy[n];
+    if (view === "sales") salesStep(n);
+  }
+
+  function setView(v) {
+    view = v;
+    document.querySelectorAll(".nav-item").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === v);
+    });
+    const meta = views[v];
+    document.getElementById("view-title").textContent = meta.title;
+    document.getElementById("view-sub").textContent = meta.sub;
+    document.getElementById("composer").value = meta.composer;
+    document.querySelector(".pill").innerHTML = `<span class="dot"></span> ${meta.runs}`;
+
+    const guide = document.getElementById("guide");
+    if (v === "sales") {
+      guide.classList.remove("hidden");
+      setStep(step);
+    } else {
+      guide.classList.add("hidden");
+      if (v === "home") homeView();
+      if (v === "content") contentView();
+      if (v === "product") productView();
+    }
+  }
+
+  document.getElementById("steps").addEventListener("click", (e) => {
+    const btn = e.target.closest(".step-btn");
+    if (!btn) return;
+    setView("sales");
+    setStep(Number(btn.dataset.step));
+  });
+
+  document.getElementById("sidebar").addEventListener("click", (e) => {
+    const btn = e.target.closest(".nav-item");
+    if (!btn) return;
+    setView(btn.dataset.view);
+  });
+
+  setStep(1);
+</script>
+</body>
+</html>

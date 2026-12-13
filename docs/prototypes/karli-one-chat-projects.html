@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Karli — One chat + projects</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: var(--font-sans); color: var(--foreground); background: transparent; }
+  .shell { display: grid; grid-template-columns: 176px minmax(0,1fr); gap: 10px; width: 100%; max-width: 712px; margin: 0 auto; }
+  .panel { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .sidebar { display: flex; flex-direction: column; gap: 4px; min-height: 560px; }
+  .brand { font-size: 13px; font-weight: 650; margin-bottom: 6px; }
+  .nav-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted-foreground); margin: 10px 0 4px; }
+  .nav-item { appearance: none; border: 1px solid transparent; background: transparent; color: var(--foreground); text-align: left; padding: 8px 10px; border-radius: calc(var(--radius) - 2px); font: inherit; font-size: 12.5px; cursor: pointer; width: 100%; }
+  .nav-item:hover { background: var(--muted); }
+  .nav-item.active { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); font-weight: 600; }
+  .nav-item .sub { display: block; font-size: 10.5px; color: var(--muted-foreground); font-weight: 400; margin-top: 2px; }
+  .art-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: calc(var(--radius) - 2px); font-size: 12px; cursor: pointer; border: 1px solid transparent; width: 100%; text-align: left; background: transparent; color: var(--foreground); font: inherit; }
+  .art-row:hover { background: var(--muted); }
+  .art-row.active { border-color: var(--border); background: var(--muted); }
+  .art-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--chart-2); flex-shrink: 0; }
+  .main { display: flex; flex-direction: column; gap: 10px; min-height: 560px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .top h1 { margin: 0; font-size: 15px; font-weight: 650; }
+  .top p { margin: 2px 0 0; font-size: 11.5px; color: var(--muted-foreground); }
+  .pill { font-size: 11px; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--muted); color: var(--muted-foreground); white-space: nowrap; }
+  .guide { background: color-mix(in srgb, var(--info) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--info) 35%, var(--border)); border-radius: var(--radius); padding: 12px 14px; font-size: 12.5px; line-height: 1.45; }
+  .steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .step-btn { appearance: none; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font: inherit; font-size: 11.5px; padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+  .step-btn.active { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+  .stage { display: grid; grid-template-columns: 1fr; gap: 10px; flex: 1; }
+  .stage.split { grid-template-columns: 1fr 1fr; }
+  .chat { display: flex; flex-direction: column; gap: 8px; min-height: 220px; }
+  .bubble { max-width: 95%; padding: 10px 12px; border-radius: 14px; font-size: 12.5px; line-height: 1.45; }
+  .bubble.user { align-self: flex-end; background: var(--primary); color: var(--primary-foreground); border-bottom-right-radius: 5px; }
+  .bubble.karli { align-self: flex-start; background: var(--muted); color: var(--foreground); border-bottom-left-radius: 5px; }
+  .bubble .who { font-size: 10.5px; opacity: .75; margin-bottom: 3px; }
+  .card { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius); padding: 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; }
+  .card-title { font-size: 12.5px; font-weight: 650; }
+  .badge { font-size: 10.5px; padding: 3px 7px; border-radius: 999px; }
+  .badge.run { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info-foreground); }
+  .badge.ask { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning-foreground); }
+  .badge.done { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success-foreground); }
+  .card-body { font-size: 12px; color: var(--muted-foreground); line-height: 1.4; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--muted); color: var(--foreground); font: inherit; font-size: 11.5px; padding: 6px 10px; border-radius: calc(var(--radius) - 2px); cursor: pointer; }
+  .btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+  .pane { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; background: color-mix(in srgb, var(--muted) 55%, var(--card)); min-height: 180px; }
+  .pane h3 { margin: 0 0 6px; font-size: 13px; }
+  .pane p { margin: 0; font-size: 12px; color: var(--muted-foreground); line-height: 1.4; }
+  .composer { display: flex; gap: 8px; align-items: center; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 6px 6px 6px 14px; }
+  .composer input { flex: 1; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 12.5px; outline: none; min-width: 0; }
+  .composer button { appearance: none; border: 0; background: var(--primary); color: var(--primary-foreground); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
+  .fade { animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  .proj-detail { display: none; }
+  .proj-detail.show { display: block; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="panel sidebar">
+      <div class="brand">Karli</div>
+      <button class="nav-item active" data-nav="karli" type="button">
+        ★ Karli
+        <span class="sub">Main chat · iMessage feel</span>
+      </button>
+      <div class="nav-label">Projects</div>
+      <button class="nav-item" data-nav="sales" type="button">
+        Sales
+        <span class="sub">Own computer · LinkedIn</span>
+      </button>
+      <button class="nav-item" data-nav="content" type="button">
+        Content
+        <span class="sub">Own computer · brand</span>
+      </button>
+      <button class="nav-item" data-nav="product" type="button">
+        Product
+        <span class="sub">Own computer · code</span>
+      </button>
+      <div class="nav-label">Artifacts</div>
+      <button class="art-row" data-art="deck" type="button"><span class="art-dot" style="background:var(--chart-1)"></span>Outbound deck</button>
+      <button class="art-row" data-art="sheet" type="button"><span class="art-dot" style="background:var(--chart-3)"></span>ICP leads</button>
+      <button class="art-row" data-art="video" type="button"><span class="art-dot" style="background:var(--chart-4)"></span>LinkedIn clip</button>
+    </aside>
+
+    <section class="panel main">
+      <div class="top">
+        <div>
+          <h1 id="title">Karli</h1>
+          <p id="sub">One chat. Projects are computers. Artifacts open here — not as new chats.</p>
+        </div>
+        <div class="pill" id="pill">Main · always on</div>
+      </div>
+
+      <div class="guide" id="guide">
+        <div id="guide-text"><strong>Step 1 — One person to talk to.</strong> You only message Karli. Feels like iMessage.</div>
+        <div class="steps">
+          <button class="step-btn active" data-step="1" type="button">1 · One chat</button>
+          <button class="step-btn" data-step="2" type="button">2 · Projects</button>
+          <button class="step-btn" data-step="3" type="button">3 · Parallel</button>
+          <button class="step-btn" data-step="4" type="button">4 · Artifacts</button>
+        </div>
+      </div>
+
+      <div class="stage" id="stage">
+        <div class="chat" id="chat"></div>
+        <div class="pane hidden" id="artifact-pane" style="display:none">
+          <h3 id="art-title">Artifact</h3>
+          <p id="art-body">Opens beside Main Chat — conversation stays with Karli.</p>
+        </div>
+      </div>
+
+      <div class="composer">
+        <input id="composer" readonly value="Run Sales outbound this week and post LinkedIn daily from Content" />
+        <button type="button">↑</button>
+      </div>
+    </section>
+  </div>
+<script>
+  const guides = {
+    1: "<strong>Step 1 — One person to talk to.</strong> You only message Karli. Feels like iMessage — no bot roster.",
+    2: "<strong>Step 2 — Projects own memory + a computer.</strong> Sales / Content / Product each keep private context. ★ Karli Main remembers across all of them and can reach any project or artifact.",
+    3: "<strong>Step 3 — Parallel work, one inbox.</strong> Specialists run inside projects. Status cards land back in Main Chat.",
+    4: "<strong>Step 4 — Artifacts stay in Main.</strong> Sidebar Artifacts open a pane. No new chat per deck/sheet/video."
+  };
+
+  let step = 1;
+  let artOpen = null;
+
+  function render() {
+    document.querySelectorAll(".step-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.step) === step));
+    document.getElementById("guide-text").innerHTML = guides[step];
+    document.getElementById("title").textContent = "Karli";
+    document.getElementById("sub").textContent = "One chat. Projects are computers. Artifacts open here — not as new chats.";
+    document.getElementById("pill").textContent = artOpen ? "Main + artifact pane" : "Main · always on";
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.nav === "karli"));
+
+    const chat = document.getElementById("chat");
+    const stage = document.getElementById("stage");
+    const pane = document.getElementById("artifact-pane");
+
+    if (step === 1) {
+      artOpen = null;
+      stage.classList.remove("split");
+      pane.style.display = "none";
+      chat.innerHTML = `
+        <div class="bubble user fade">Hey — run Sales outbound this week and keep LinkedIn posting daily.</div>
+        <div class="bubble karli fade"><div class="who">Karli</div>Got it. I’ll use the Sales and Content projects (each has its own computer) and keep everything in this chat.</div>`;
+      document.getElementById("composer").value = "Run Sales outbound this week and post LinkedIn daily from Content";
+      return;
+    }
+
+    if (step === 2) {
+      artOpen = null;
+      stage.classList.remove("split");
+      pane.style.display = "none";
+      chat.innerHTML = `
+        <div class="bubble karli fade"><div class="who">Karli</div>Each project has its own memory + computer. I keep a global map in Main so one chat can manage all of them:</div>
+        <div class="card fade">
+          <div class="card-head"><div class="card-title">Sales · private memory</div><span class="badge run">scoped</span></div>
+          <div class="card-body">LinkedIn + CRM · outbound facts only · own computer / Chrome profile</div>
+        </div>
+        <div class="card fade">
+          <div class="card-head"><div class="card-title">Content · private memory</div><span class="badge run">scoped</span></div>
+          <div class="card-body">Brand voice · posting calendar · never mixes into Sales runs</div>
+        </div>
+        <div class="card fade" style="margin-top:8px">
+          <div class="card-head"><div class="card-title">★ Karli Main memory</div><span class="badge done">global</span></div>
+          <div class="card-body">Knows you + index of every project, run, and artifact. Artifacts: sidebar strip or Artifacts button.</div>
+        </div>`;
+      return;
+    }
+
+    if (step === 3) {
+      artOpen = null;
+      stage.classList.remove("split");
+      pane.style.display = "none";
+      chat.innerHTML = `
+        <div class="bubble karli fade"><div class="who">Karli</div>Working in parallel — still one inbox:</div>
+        <div class="card fade">
+          <div class="card-head"><div class="card-title">Sales · Prospector</div><span class="badge run">running</span></div>
+          <div class="card-body">12 ICP leads · Sales computer browser</div>
+          <div class="card-actions"><button class="btn" type="button">Open computer</button></div>
+        </div>
+        <div class="card fade">
+          <div class="card-head"><div class="card-title">Content · Writer</div><span class="badge ask">approve?</span></div>
+          <div class="card-body">LinkedIn draft ready for tomorrow 9:00</div>
+          <div class="card-actions"><button class="btn primary" type="button" id="approve">Approve</button><button class="btn" type="button">Edit</button></div>
+        </div>
+        <div class="card fade">
+          <div class="card-head"><div class="card-title">Sales · Video</div><span class="badge done">done</span></div>
+          <div class="card-body">20s clip rendered · attached as artifact</div>
+        </div>`;
+      queueMicrotask(() => {
+        const a = document.getElementById("approve");
+        if (a) a.onclick = () => { a.textContent = "Scheduled ✓"; a.disabled = true; };
+      });
+      return;
+    }
+
+    // step 4
+    stage.classList.add("split");
+    pane.style.display = "block";
+    document.getElementById("art-title").textContent = "Outbound deck";
+    document.getElementById("art-body").textContent = "Artifact pane beside Main Chat. Ask Karli here — replies still land in ★ Karli, not a new thread.";
+    artOpen = "deck";
+    document.querySelectorAll(".art-row").forEach(b => b.classList.toggle("active", b.dataset.art === "deck"));
+    chat.innerHTML = `
+      <div class="bubble karli fade"><div class="who">Karli</div>Opened Outbound deck beside us. No new chat created.</div>
+      <div class="card fade">
+        <div class="card-head"><div class="card-title">Why this is best</div><span class="badge done">ux</span></div>
+        <div class="card-body">• One iMessage-like Karli<br/>• Projects = isolated computers Karli manages<br/>• Specialists under projects, not in your face<br/>• Artifacts library in sidebar, panes in Main</div>
+      </div>`;
+    document.getElementById("composer").value = "Tighten slide 3 and make the CTA stronger";
+  }
+
+  function showProject(name) {
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.nav === name));
+    document.getElementById("guide").style.display = "none";
+    document.getElementById("title").textContent = name[0].toUpperCase() + name.slice(1) + " project";
+    document.getElementById("sub").textContent = "Inspect wall / computer. Chat still happens in ★ Karli.";
+    document.getElementById("pill").textContent = "Computer · isolated";
+    document.getElementById("stage").classList.remove("split");
+    document.getElementById("artifact-pane").style.display = "none";
+    document.getElementById("chat").innerHTML = `
+      <div class="card fade">
+        <div class="card-head"><div class="card-title">${name[0].toUpperCase() + name.slice(1)} computer</div><span class="badge run">ready</span></div>
+        <div class="card-body">Persistent home · Chrome profile · files · schedules for this project only.</div>
+        <div class="card-actions">
+          <button class="btn primary" type="button" id="back">← Back to Karli chat</button>
+          <button class="btn" type="button">Open screen</button>
+        </div>
+      </div>
+      <div class="bubble karli fade" style="margin-top:8px"><div class="who">Hint</div>You don’t chat here. Tap ★ Karli — I operate this computer from Main.</div>`;
+    document.getElementById("back").onclick = () => {
+      document.getElementById("guide").style.display = "block";
+      render();
+    };
+  }
+
+  function openArt(id, title) {
+    document.getElementById("guide").style.display = "block";
+    step = 4;
+    artOpen = id;
+    document.querySelectorAll(".art-row").forEach(b => b.classList.toggle("active", b.dataset.art === id));
+    render();
+    document.getElementById("art-title").textContent = title;
+  }
+
+  document.querySelector(".steps").addEventListener("click", e => {
+    const b = e.target.closest(".step-btn");
+    if (!b) return;
+    document.getElementById("guide").style.display = "block";
+    step = Number(b.dataset.step);
+    render();
+  });
+  document.querySelector(".sidebar").addEventListener("click", e => {
+    const nav = e.target.closest(".nav-item");
+    if (nav) {
+      if (nav.dataset.nav === "karli") {
+        document.getElementById("guide").style.display = "block";
+        render();
+      } else showProject(nav.dataset.nav);
+      return;
+    }
+    const art = e.target.closest(".art-row");
+    if (!art) return;
+    const titles = { deck: "Outbound deck", sheet: "ICP leads", video: "LinkedIn clip" };
+    openArt(art.dataset.art, titles[art.dataset.art]);
+  });
+
+  render();
+</script>
+</body>
+</html>

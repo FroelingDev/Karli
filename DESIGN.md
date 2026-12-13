@@ -9,7 +9,7 @@ This document is the canonical design specification for **Karli** (Desktop & Web
 Karli combines three clear ideas:
 
 1. **Native macOS Restraint:** Crisp obsidian dark surfaces and warm porcelain light surfaces, traffic-light safe areas, and zero frosted liquid-glass haze or unnecessary chrome.
-2. **Lovable-Inspired Clean Flat + Tactile Buttons:** Structural surfaces (sidebar, message bubbles, composer, cards, inspector, popovers, modals) stay **opaque, flat, and calm** with crisp `1px` borders. Key interactive buttons (Send, primary CTAs, top action buttons, Share, Add to chat) use solid opaque fills with a **subtle tactile raised micro-3D lip** (`inset 0 1px 0` top sheen + `inset 0 -1.5px/-2px 0` bottom edge + `translateY(1px)` press) so interactive targets feel crisp and clickable without any liquid-glass translucency.
+2. **Muse-Inspired Clean Flat UI:** Structural surfaces (sidebar, message bubbles, composer, cards, inspector, popovers, modals) and interactive controls stay **opaque, flat, and calm**. Hierarchy comes from solid fills and crisp `1px` hairline borders — never inset lips, drop shadows, gradients, or keycap press depth on buttons.
 3. **iMessage-First Clarity:** Conversations read like native macOS Messages — clean flat bubbles with formatted Markdown, zero raw tool-call cards cluttering the stream, and live agent status surfaced exclusively inside the centered floating **Karli** bubble.
 
 ---
@@ -22,14 +22,17 @@ All color tokens live in [`packages/ui-desktop/src/tokens.css`](./packages/ui-de
 
 | Role | Token | Light Mode (Porcelain) | Dark Mode (Obsidian Graphite) |
 | --- | --- | --- | --- |
-| Primary canvas | `--karli-bg` | `#f7f8fa` | `#111215` |
-| Canvas gradient | `--karli-bg-canvas` | `#fafbfc` → `#f4f5f8` | `#131418` → `#0f1013` |
-| Frosted sidebar | `--karli-sidebar-bg` | `rgba(238, 240, 244, 0.78)` | `rgba(20, 21, 25, 0.86)` |
-| Elevated surface | `--karli-surface` | `rgba(255, 255, 255, 0.86)` | `rgba(27, 29, 34, 0.88)` |
-| Solid popup/dialog | `--karli-surface-solid` | `#ffffff` | `#1b1d22` |
-| Subtle fill / card | `--karli-surface-subtle` | `rgba(236, 238, 243, 0.76)` | `rgba(34, 36, 42, 0.78)` |
-| Hairline border | `--karli-border` | `rgba(15, 18, 26, 0.08)` | `rgba(255, 255, 255, 0.075)` |
-| Emphasized border | `--karli-border-strong` | `rgba(15, 18, 26, 0.14)` | `rgba(255, 255, 255, 0.14)` |
+| Primary canvas | `--karli-bg` | `#fafaf9` | `#0e0e0e` |
+| Canvas | `--karli-bg-canvas` | `#fafaf9` | `#0e0e0e` |
+| Sidebar | `--karli-sidebar-bg` | `#f3f3f1` | `#121212` |
+| Elevated surface | `--karli-surface` | `#ffffff` | `#161616` |
+| Solid popup/dialog | `--karli-surface-solid` | `#ffffff` | `#161616` |
+| Subtle fill / card | `--karli-surface-subtle` | `#eeeeec` | `#1c1c1c` |
+| Hairline border | `--karli-border` | `rgba(24, 24, 27, 0.08)` | `rgba(255, 255, 255, 0.08)` |
+| Emphasized border | `--karli-border-strong` | `rgba(24, 24, 27, 0.14)` | `rgba(255, 255, 255, 0.14)` |
+| Chrome hover wash | `--karli-chrome-hover` | `rgba(24, 24, 27, 0.06)` | `rgba(255, 255, 255, 0.06)` |
+| Icon ink | `--karli-icon` | `#71717a` | `#8a8a8a` |
+| Icon hover | `--karli-icon-hover` | `#18181b` | `#f2f2f2` |
 
 ### Typography Colors
 
@@ -48,7 +51,7 @@ Karli uses a single restrained **Emerald-Teal** signature accent across user mes
 | Brand accent | `--karli-brand` | `#0e9f84` | `#18b89b` |
 | Brand hover/deep | `--karli-brand-strong` | `#0b8770` | `#129b82` |
 | Brand soft tint | `--karli-brand-soft` | `rgba(14, 159, 132, 0.12)` | `rgba(24, 184, 155, 0.16)` |
-| User message bubble | `--karli-user-bubble` | `#14ab8f` → `#0d8f77` (white ink) | `#18a58c` → `#118a74` (white ink) |
+| User message bubble | `--karli-user-bubble` | `#0e9f84` (white ink) | `#0e9f84` (white ink) |
 | Karli message bubble | `--karli-karli-bubble` | `#eceef2` | `#1f2127` |
 | Online / active | `--karli-status-online` | `#16a34a` | `#22c55e` |
 | Warning | `--karli-status-warn` | `#d97706` | `#f59e0b` |
@@ -56,24 +59,29 @@ Karli uses a single restrained **Emerald-Teal** signature accent across user mes
 
 ---
 
-## 3. Flat Surfaces & Selective Tactile Buttons (Lovable Style)
+## 3. Flat Surfaces & Flat Buttons (Muse Style)
 
-No frosted liquid-glass translucency (`backdrop-filter: blur`) on surfaces or controls:
+No frosted liquid-glass translucency (`backdrop-filter: blur`) on surfaces or controls, and **no 3D / tactile button depth**:
 
 - **Flat Opaque Structural Surfaces** (sidebar, composer, cards, message bubbles, inspector, active sidebar rows, tabs, chips, popovers, modals):
   - Clean solid matte fills (`--karli-bg`, `--karli-sidebar-bg`, `--karli-surface-solid`, `--karli-surface-subtle`)
   - Crisp `1px` hairline borders (`--karli-border` / `--karli-border-strong`)
   - No `backdrop-filter` blur haze on cards or chrome (subtle dim scrim only on modal backdrops)
-- **Tactile Micro-3D Buttons** (`.karli-glass-primary-btn`, `.karli-send-btn`, `.karli-glass-btn`, `.karli-glass-icon-btn`, `.karli-add-to-chat-float`):
-  - Solid opaque fill (brand accent for primary actions; crisp `#ffffff` light / `#24262d` dark for secondary buttons)
-  - Subtle tactile raised lip (`inset 0 1px 0` faint top edge + `inset 0 -1.5px/-2px 0` bottom lip + tight `0 1px 2px` shadow)
-  - Physical keycap press on `:active` (`transform: translateY(1px)` with recessed shadow)
+  - No drop shadows or inset sheens on chat chrome (composer, share/status pills, hover action bars)
+- **Flat Buttons** (`.karli-glass-primary-btn`, `.karli-send-btn`, `.karli-glass-btn`, `.karli-glass-icon-btn`, `.karli-add-to-chat-float`):
+  - Chrome controls use soft monochrome washes (`--karli-glass-bg` / `--karli-chrome-hover`) with thin borders — not bright accent fills
+  - Icon buttons stay transparent until hover, then a subtle same-palette wash + brighter icon ink
+  - Send uses a quiet near-white (dark mode) / near-black (light mode) disc — never a glowing brand lip
+  - Brand accent remains for user bubbles, links, online status, and intentional primary CTAs only
+  - Thin low-contrast border only — `--karli-glass-shadow*` and `--karli-glass-primary-shadow*` are always `none`
+  - Hover / active states stay in the same grey family (no colorful hover shifts, no `translateY`)
 
 ---
 
-## 4. Iconography (100% Flat Phosphor Icons)
+## 4. Iconography (Muse-like Thin Outline Phosphor Icons)
 
-- **Library:** Every desktop UI icon MUST come from [`@phosphor-icons/react`](https://phosphoricons.com/) using flat weights (`regular` by default, `bold` for small glyphs like `DotsThree`/`ArrowUp`/`Check`, and `fill` for active badges like `PushPin` / `Star`), exported via `apps/desktop/src/components/GlassIcons.tsx`.
+- **Library:** Every desktop UI icon MUST come from [`@phosphor-icons/react`](https://phosphoricons.com/) using **thin outline** weights (`light` by default, `regular` only for tiny glyphs like `DotsThree` / `ArrowUp` / `Check`, and `fill` only for active badges like `PushPin` / `Star`), exported via `apps/desktop/src/components/GlassIcons.tsx`.
+- **Color:** Icons inherit `--karli-icon` (muted grey) and brighten to `--karli-icon-hover` on hover / active — never a second accent color on chrome icons.
 - **Wrapper:** Render icons through `GlassIcons.tsx` (`.karli-glass-icon`) for crisp optical centering using `currentColor`.
 - **Optical Sizes:**
   - Inline pills / badges / hover actions: `13px–16px`
@@ -120,9 +128,10 @@ No frosted liquid-glass translucency (`backdrop-filter: blur`) on surfaces or co
 
 ### Compact Pill Chat Composer (`44px` Single-Line Height)
 - Max-width `720px`, `min-height: 44px`, `padding: 5px 6px`, `border-radius: 9999px` (smoothly shifts to `22px` when multiline or when reply/quote pills are attached).
-- Left: `32px × 32px` circular glass **`+`** button to attach any file (`*/*`, uploaded to daemon workspace).
+- Flat solid fill + hairline border only — no inset sheen or floating drop shadow.
+- Left: `32px × 32px` circular flat **`+`** button to attach any file (`*/*`, uploaded to daemon workspace).
 - Center: Auto-resizing `13.5px` textarea (`min-height: 20px`, `max-height: 140px`).
-- Right: `32px × 32px` circular emerald-teal 3D glass **Send** button.
+- Right: `32px × 32px` circular flat emerald-teal **Send** button (solid brand fill, no glow or lip).
 
 ### Full-Page Views
 - **Artifact Full-Page Viewer (`ArtifactFullPageView`):** Edge-to-edge artifact canvas with floating top controls (Preview/Source switch, center title + version pill, top-right Notes drawer toggle, Share modal, and Close `X`), live text-selection quoting (`Ask Karli` / `Add Note`), and a floating bottom collapsible Karli chat dock.

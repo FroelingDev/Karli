@@ -27,6 +27,7 @@ import {
   type Schedule,
   type SecretCategory,
   type SecretMetadata,
+  type Space,
   type Team,
   type TeamRole,
   type Thread,
@@ -348,6 +349,24 @@ export interface UseDaemonConnectionResult {
   }) => Promise<void>;
   disconnectChannel: () => Promise<void>;
   cancelRun: (threadId: string) => void;
+  createSpace: (input: {
+    name: string;
+    description?: string;
+    color?: string;
+    computerLabel?: string;
+    seedMemory?: string;
+  }) => Promise<Space | null>;
+  updateSpace: (
+    spaceId: string,
+    patch: {
+      name?: string;
+      description?: string;
+      color?: string;
+      computerLabel?: string;
+    },
+  ) => Promise<Space | null>;
+  deleteSpace: (spaceId: string) => Promise<void>;
+  refreshSpaces: () => Promise<void>;
 }
 
 const DEFAULT_DAEMON_URL = "http://127.0.0.1:4821";
@@ -366,7 +385,7 @@ function loadCachedModelSettings(): ModelRoutingSettings {
 
 export interface UseDaemonConnectionOptions {
   onNavigatePage?: (
-    page: "chat" | "settings" | "plugins" | "artifacts" | "schedules",
+    page: "chat" | "settings" | "plugins" | "artifacts" | "schedules" | "spaces",
   ) => void;
   onOpenArtifact?: (artifactId: string | null) => void;
 }
@@ -451,6 +470,7 @@ export function useDaemonConnection(
           modelsResp,
           allArtifactsResp,
           teamsResp,
+          spacesResp,
           skillsResp,
           memoryResp,
           computerResp,
@@ -464,6 +484,7 @@ export function useDaemonConnection(
           fetch(`${baseUrl}/api/settings/models`),
           fetch(`${baseUrl}/api/artifacts`),
           fetch(`${baseUrl}/api/teams`),
+          fetch(`${baseUrl}/api/spaces`),
           fetch(`${baseUrl}/api/skills`),
           fetch(`${baseUrl}/api/memory`),
           fetch(`${baseUrl}/api/computer/status`),
@@ -474,6 +495,11 @@ export function useDaemonConnection(
         if (!cancelled && teamsResp.ok) {
           const data = (await teamsResp.json()) as { teams?: Team[] };
           store.setTeams(data.teams ?? []);
+        }
+
+        if (!cancelled && spacesResp.ok) {
+          const data = (await spacesResp.json()) as { spaces?: Space[] };
+          store.setSpaces(data.spaces ?? []);
         }
 
         if (!cancelled && computerResp.ok) {
@@ -1692,6 +1718,76 @@ export function useDaemonConnection(
     [sendCommand],
   );
 
+  const createSpace = React.useCallback(
+    async (input: {
+      name: string;
+      description?: string;
+      color?: string;
+      computerLabel?: string;
+      seedMemory?: string;
+    }): Promise<Space | null> => {
+      const resp = await fetch(`${daemonUrlRef.current}/api/spaces`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { space?: Space; spaces?: Space[] };
+      if (data.spaces) store.setSpaces(data.spaces);
+      else if (data.space) store.upsertSpace(data.space);
+      return data.space ?? null;
+    },
+    [store],
+  );
+
+  const updateSpace = React.useCallback(
+    async (
+      spaceId: string,
+      patch: {
+        name?: string;
+        description?: string;
+        color?: string;
+        computerLabel?: string;
+      },
+    ): Promise<Space | null> => {
+      const resp = await fetch(
+        `${daemonUrlRef.current}/api/spaces/${encodeURIComponent(spaceId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        },
+      );
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { space?: Space; spaces?: Space[] };
+      if (data.spaces) store.setSpaces(data.spaces);
+      else if (data.space) store.upsertSpace(data.space);
+      return data.space ?? null;
+    },
+    [store],
+  );
+
+  const deleteSpace = React.useCallback(
+    async (spaceId: string): Promise<void> => {
+      const resp = await fetch(
+        `${daemonUrlRef.current}/api/spaces/${encodeURIComponent(spaceId)}`,
+        { method: "DELETE" },
+      );
+      if (!resp.ok) return;
+      const data = (await resp.json()) as { spaces?: Space[] };
+      if (data.spaces) store.setSpaces(data.spaces);
+      else store.removeSpace(spaceId);
+    },
+    [store],
+  );
+
+  const refreshSpaces = React.useCallback(async () => {
+    const resp = await fetch(`${daemonUrlRef.current}/api/spaces`);
+    if (!resp.ok) return;
+    const data = (await resp.json()) as { spaces?: Space[] };
+    store.setSpaces(data.spaces ?? []);
+  }, [store]);
+
   return {
     snapshot,
     daemonUrl,
@@ -1772,5 +1868,9 @@ export function useDaemonConnection(
     connectChannel,
     disconnectChannel,
     cancelRun,
+    createSpace,
+    updateSpace,
+    deleteSpace,
+    refreshSpaces,
   };
 }

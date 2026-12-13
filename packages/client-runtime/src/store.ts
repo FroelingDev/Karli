@@ -6,6 +6,7 @@ import type {
   KarliEvent,
   ChannelMessage,
   Host,
+  Space,
   Team,
   Thread,
 } from "@karli/protocol";
@@ -36,6 +37,7 @@ export interface KarliStateSnapshot {
   hosts: Record<string, Host>;
   threads: Record<string, Thread>;
   teams: Record<string, Team>;
+  spaces: Record<string, Space>;
   eventsByThread: Record<string, KarliEvent[]>;
   streamingByThread: Record<string, string>;
   activityByThread: Record<string, ThreadActivityStatus>;
@@ -106,6 +108,7 @@ export class KarliStore {
     hosts: {},
     threads: {},
     teams: {},
+    spaces: {},
     eventsByThread: {},
     streamingByThread: {},
     activityByThread: {},
@@ -224,6 +227,37 @@ export class KarliStore {
     this.emit({
       ...this.state,
       teams: nextTeams,
+    });
+  }
+
+  setSpaces(spaces: Space[]): void {
+    const nextSpaces: Record<string, Space> = {};
+    for (const space of spaces) {
+      nextSpaces[space.id] = space;
+    }
+    this.emit({
+      ...this.state,
+      spaces: nextSpaces,
+    });
+  }
+
+  upsertSpace(space: Space): void {
+    this.emit({
+      ...this.state,
+      spaces: {
+        ...this.state.spaces,
+        [space.id]: space,
+      },
+    });
+  }
+
+  removeSpace(spaceId: string): void {
+    if (!this.state.spaces[spaceId]) return;
+    const nextSpaces = { ...this.state.spaces };
+    delete nextSpaces[spaceId];
+    this.emit({
+      ...this.state,
+      spaces: nextSpaces,
     });
   }
 
@@ -442,6 +476,14 @@ export class KarliStore {
             nextTeams[team.id] = team;
           }
           nextState = { ...nextState, teams: nextTeams };
+          changed = true;
+        }
+        if (message.spaces !== undefined) {
+          const nextSpaces: Record<string, Space> = {};
+          for (const space of message.spaces) {
+            nextSpaces[space.id] = space;
+          }
+          nextState = { ...nextState, spaces: nextSpaces };
           changed = true;
         }
         if (changed) {

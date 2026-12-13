@@ -1091,8 +1091,82 @@ export async function startKarliDaemon(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/spaces") {
+        memory.ensureSpaceMemories();
+        sendJson(res, 200, { spaces: db.listSpaces() });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/spaces") {
+        const body = await readJsonBody(req);
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (!name) {
+          sendJson(res, 400, { error: "Space name is required" });
+          return;
+        }
+        const space = db.createSpace({
+          name,
+          description: typeof body.description === "string" ? body.description : "",
+          color: typeof body.color === "string" ? body.color : undefined,
+          computerLabel:
+            typeof body.computerLabel === "string" ? body.computerLabel : undefined,
+        });
+        memory.ensureSpaceMemories([space]);
+        if (typeof body.seedMemory === "string" && body.seedMemory.trim()) {
+          memory.write("MEMORY.md", body.seedMemory.trim(), "append", space.id);
+        }
+        const spaces = db.listSpaces();
+        broadcast({ type: "app_state_sync", spaces });
+        sendJson(res, 201, { space, spaces });
+        return;
+      }
+
+      const spaceMatch = url.pathname.match(/^\/api\/spaces\/([^/]+)$/);
+      if (spaceMatch) {
+        const spaceId = decodeURIComponent(spaceMatch[1]!);
+        if (req.method === "GET") {
+          const space = db.getSpace(spaceId);
+          if (!space) {
+            sendJson(res, 404, { error: "Space not found" });
+            return;
+          }
+          sendJson(res, 200, {
+            space,
+            memoryFiles: memory.listFiles(spaceId),
+          });
+          return;
+        }
+        if (req.method === "PATCH" || req.method === "PUT") {
+          const body = await readJsonBody(req);
+          const space = db.updateSpace(spaceId, {
+            name: typeof body.name === "string" ? body.name : undefined,
+            description:
+              typeof body.description === "string" ? body.description : undefined,
+            color: typeof body.color === "string" ? body.color : undefined,
+            computerLabel:
+              typeof body.computerLabel === "string" ? body.computerLabel : undefined,
+          });
+          if (!space) {
+            sendJson(res, 404, { error: "Space not found" });
+            return;
+          }
+          const spaces = db.listSpaces();
+          broadcast({ type: "app_state_sync", spaces });
+          sendJson(res, 200, { space, spaces });
+          return;
+        }
+        if (req.method === "DELETE") {
+          const ok = db.deleteSpace(spaceId);
+          const spaces = db.listSpaces();
+          broadcast({ type: "app_state_sync", spaces });
+          sendJson(res, ok ? 200 : 404, { ok, spaces });
+          return;
+        }
+      }
+
       if (req.method === "GET" && url.pathname === "/api/memory") {
-        sendJson(res, 200, { files: memory.listFiles() });
+        const spaceId = url.searchParams.get("spaceId");
+        sendJson(res, 200, { files: memory.listFiles(spaceId) });
         return;
       }
 
@@ -1109,8 +1183,15 @@ export async function startKarliDaemon(
         }
         const content = typeof body.content === "string" ? body.content : "";
         const mode = body.mode === "append" ? "append" : "replace";
-        memory.write(rawFile as KarliMemoryFile, content, mode);
-        sendJson(res, 200, { ok: true, files: memory.listFiles() });
+        const spaceId =
+          typeof body.spaceId === "string" && body.spaceId.trim()
+            ? body.spaceId.trim()
+            : null;
+        memory.write(rawFile as KarliMemoryFile, content, mode, spaceId);
+        sendJson(res, 200, {
+          ok: true,
+          files: memory.listFiles(spaceId),
+        });
         return;
       }
 
