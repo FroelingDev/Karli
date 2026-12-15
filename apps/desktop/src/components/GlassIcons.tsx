@@ -34,13 +34,16 @@ import {
   EyeSlash,
   FileText,
   FilmStrip,
+  Fingerprint,
   FloppyDisk,
   GearSix,
   Globe,
   HardDrives,
+  Heart,
   Image,
   Lightning,
   LinkSimple,
+  ListBullets,
   LockSimple,
   MagnifyingGlass,
   NotePencil,
@@ -183,6 +186,10 @@ export const ExpandGlassIcon = wrapPhosphor(ArrowsOutSimple, 15, "light");
 export const CollapseGlassIcon = wrapPhosphor(ArrowsInSimple, 15, "light");
 export const DownloadGlassIcon = wrapPhosphor(DownloadSimple, 15, "light");
 export const LinkGlassIcon = wrapPhosphor(LinkSimple, 15, "light");
+export const ListBulletsGlassIcon = wrapPhosphor(ListBullets, 16, "light");
+export const FingerprintGlassIcon = wrapPhosphor(Fingerprint, 17, "light");
+export const HeartFilledGlassIcon = wrapPhosphor(Heart, 13, "fill");
+export const BoltBadgeGlassIcon = wrapPhosphor(Lightning, 9, "fill");
 export const GlobeGlassIcon = wrapPhosphor(Globe, 15, "light");
 export const CommentGlassIcon = wrapPhosphor(ChatTeardropText, 15, "light");
 export const HistoryGlassIcon = wrapPhosphor(ClockCounterClockwise, 15, "light");

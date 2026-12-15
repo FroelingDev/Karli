@@ -138,8 +138,8 @@ describe("AvatarPipeline", () => {
     });
     const estimate = estimateAvatarCost(provider);
     expect(estimate.candidatesUsd).toBeCloseTo(0.012);
-    // 9 clips x 4s x $0.01 + 2 edits x $0.02 + 4 stills
-    expect(estimate.fullPackUsd).toBeCloseTo(0.36 + 0.04 + 0.012);
+    // 9 clips x 4s x $0.01 + 4 edits x $0.02 + 4 stills
+    expect(estimate.fullPackUsd).toBeCloseTo(0.36 + 0.08 + 0.012);
   });
 });
 
@@ -251,13 +251,17 @@ describe("fal provider", () => {
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
       if (url.startsWith("https://queue.fal.run/") && init?.method === "POST") {
-        return json({ status_url: "https://queue/status", response_url: "https://queue/result" });
+        return json({
+          request_id: "req-123",
+          status_url: "https://queue.fal.run/fal-ai/wan/requests/req-123/status",
+          response_url: "https://queue.fal.run/fal-ai/wan/requests/req-123",
+        });
       }
-      if (url === "https://queue/status") {
+      if (url === "https://queue.fal.run/fal-ai/wan/requests/req-123/status") {
         polls += 1;
         return json({ status: polls < 2 ? "IN_PROGRESS" : "COMPLETED" });
       }
-      if (url === "https://queue/result") {
+      if (url === "https://queue.fal.run/fal-ai/wan/requests/req-123") {
         return json({ video: { url: "https://cdn/clip.mp4", content_type: "video/mp4" } });
       }
       if (url === "https://cdn/clip.mp4") return new Response(new Uint8Array([1, 2, 3]));
@@ -280,6 +284,41 @@ describe("fal provider", () => {
     expect(submit.body?.image_url).toBe("data:image/webp;base64,CQ==");
     expect(submit.body?.end_image_url).toBe(submit.body?.image_url);
     expect(submit.body?.resolution).toBe("480p");
+  });
+
+  it("rejects non-fal queue URLs and marks HTTP 403 billing errors non-retryable", async () => {
+    const { FalAvatarProvider, FAL_PRESETS, FalRequestError } = await import(
+      "../avatars/providers/fal.js"
+    );
+    const badOriginFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          request_id: "req-bad",
+          status_url: "https://evil.example.com/status",
+          response_url: "https://evil.example.com/result",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+
+    const badOriginProvider = new FalAvatarProvider("test-key", FAL_PRESETS.budget, badOriginFetch);
+    await expect(badOriginProvider.run("meta/muse-image/edit", {})).rejects.toThrow(
+      /Refusing non-fal queue URL origin/,
+    );
+
+    const billingFetch = (async () =>
+      new Response(JSON.stringify({ detail: "User is locked. Reason: Exhausted balance." }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch;
+
+    const billingProvider = new FalAvatarProvider("test-key", FAL_PRESETS.budget, billingFetch);
+    await expect(billingProvider.run("meta/muse-image/edit", {})).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof FalRequestError &&
+        err.status === 403 &&
+        err.retryable === false &&
+        err.message.includes("https://fal.ai/dashboard/usage-billing/credits"),
+    );
   });
 
   it("prices a full budget avatar well under a dollar", async () => {
@@ -345,8 +384,8 @@ describe("Vercel AI Gateway provider", () => {
   it("prices a full avatar from the gateway list prices", async () => {
     const { GatewayAvatarProvider } = await import("../avatars/providers/gateway.js");
     const estimate = estimateAvatarCost(new GatewayAvatarProvider("k"));
-    // 4 stills + 2 edits at $0.01, 9 clips x 4 s x $0.05
-    expect(estimate.fullPackUsd).toBeCloseTo(0.04 + 0.02 + 1.8);
-    expect(estimate.requiredPackUsd).toBeCloseTo(0.04 + 0.01 + 0.8);
+    // 4 stills + 4 edits at $0.01, 9 clips x 4 s x $0.05
+    expect(estimate.fullPackUsd).toBeCloseTo(0.04 + 0.04 + 1.8);
+    expect(estimate.requiredPackUsd).toBeCloseTo(0.04 + 0.02 + 0.8);
   });
 });

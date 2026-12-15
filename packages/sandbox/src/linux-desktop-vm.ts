@@ -591,8 +591,10 @@ export class LinuxVirtualComputer {
   }
 
   async openSignInPage(url: string, threadId: string): Promise<SandboxExecResult> {
-    if (this.mode !== "linux-vm") {
-      return computerError("Private sign-in requires Linux Virtual Computer mode.");
+    if (this.mode === "local-workspace") {
+      return computerError(
+        "Private sign-in requires Linux Virtual Computer or Host Mac mode.",
+      );
     }
     if (this.humanControl) {
       return computerError("Another sign-in is already waiting for the user.");
@@ -600,6 +602,7 @@ export class LinuxVirtualComputer {
     this.setHumanControl(true);
     const result = await this.runAgentBrowser(["open", url], threadId, {
       allowDuringSignIn: true,
+      headed: true,
     });
     if (result.exitCode !== 0 || result.timedOut) this.setHumanControl(false);
     return result;
@@ -608,7 +611,7 @@ export class LinuxVirtualComputer {
   async runAgentBrowser(
     args: string[],
     threadId?: string,
-    options: { allowDuringSignIn?: boolean } = {},
+    options: { allowDuringSignIn?: boolean; headed?: boolean } = {},
   ): Promise<SandboxExecResult> {
     if (this.humanControl && !options.allowDuringSignIn) return this.agentControlError();
     this.touchActivity();
@@ -659,7 +662,14 @@ export class LinuxVirtualComputer {
 
     const hostProfileDir = this.getBrowserProfileDir(threadId);
     await mkdir(hostProfileDir, { recursive: true });
-    const fullArgs = ["--session", key, "--profile", hostProfileDir, ...strippedArgs];
+    const fullArgs = [
+      "--session",
+      key,
+      "--profile",
+      hostProfileDir,
+      ...(options.headed ? ["--headed"] : []),
+      ...strippedArgs,
+    ];
     const run = (this.browserCommands.get(key) ?? Promise.resolve(computerError("")))
       .catch(() => undefined)
       .then(() => this.runHostCommand("agent-browser", fullArgs));

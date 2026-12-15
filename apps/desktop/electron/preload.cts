@@ -4,6 +4,12 @@ electron.contextBridge.exposeInMainWorld("karliDesktop", {
   getDaemonInfo: () => electron.ipcRenderer.invoke("karli:get-daemon-info"),
   notify: (payload: { title?: string; body: string }) =>
     electron.ipcRenderer.invoke("karli:notify", payload),
+  getBackgroundServiceStatus: () =>
+    electron.ipcRenderer.invoke("karli:get-background-service-status"),
+  setKeepRunningInBackground: (enabled: boolean) =>
+    electron.ipcRenderer.invoke("karli:set-keep-running-in-background", enabled),
+  setLaunchAgentEnabled: (enabled: boolean) =>
+    electron.ipcRenderer.invoke("karli:set-launch-agent-enabled", enabled),
   exportPdf: (payload: { html: string; fileName: string }) =>
     electron.ipcRenderer.invoke("karli:export-pdf", payload),
   captureDeck: (payload: {

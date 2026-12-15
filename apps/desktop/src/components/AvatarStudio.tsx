@@ -8,6 +8,7 @@ import type {
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { KarliAvatar } from "./KarliAvatar.js";
+import { DEFAULT_KARLI_AVATAR } from "./defaultAvatar.js";
 import { BrandGlassIcon, CheckGlassIcon, ResetGlassIcon, TrashGlassIcon } from "./GlassIcons.js";
 
 const STYLES: Array<{ id: AvatarStyle; label: string }> = [
@@ -137,11 +138,11 @@ export function AvatarStudio({ daemonUrl, avatars, onOpenSecrets }: AvatarStudio
         <div className="karli-t3-row">
           <div className="karli-avatar-current">
             <KarliAvatar
-              avatar={active}
+              avatar={active ?? DEFAULT_KARLI_AVATAR}
               state="idle"
               daemonUrl={daemonUrl}
-              size={62}
-              className="karli-avatar-frame"
+              size={72}
+              className="karli-avatar-frame karli-avatar-frame-circle"
               fallback={<BrandGlassIcon size={30} />}
             />
             <div className="karli-t3-row-copy">

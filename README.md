@@ -1,61 +1,216 @@
 # Karli
 
-A calm, persistent, cross-platform AI agent companion where you bring your own AI subscriptions (Claude Code, Gemini CLI, Codex, OpenCode, Ollama, or API keys) and connect your desktop and phone through an encrypted Supabase channel.
+[![GitHub stars](https://img.shields.io/github/stars/FroelingDev/Karli?labelColor=111112&style=for-the-badge&color=2563EB)](https://github.com/FroelingDev/Karli/stargazers)
+[![License: MIT](https://img.shields.io/badge/License-MIT-111112?labelColor=111112&style=for-the-badge&color=22C55E)](./LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-111112?labelColor=111112&style=for-the-badge&color=3178C6&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Electron + Expo](https://img.shields.io/badge/Desktop_%26_Mobile-Electron_%2B_Expo-111112?labelColor=111112&style=for-the-badge&color=6366F1)](./apps/desktop)
 
-- **Desktop:** Electron + React 19 + [`ui-sdk.dev`](https://ui-sdk.dev/) (Muse-inspired chat + Claude Desktop-style interactive artifacts)
-- **Mobile:** Expo (React Native) + shadcn/ui for mobile (React Native Reusables)
-- **Backend & Channels:** Supabase (Auth, Postgres + RLS, Realtime Presence/Broadcast, Storage, Edge Functions)
-- **Local Runtime:** Karli Host Daemon (SQLite, built-in Karli MCP server, virtual computer sandbox, sleep-safe scheduler)
+![Karli — Your persistent, local-first AI agent workspace](./docs/screenshots/readme-hero.png)
 
-## Workspace Layout
+Karli is an open-source, local-first, BYO-subscription AI agent workspace and companion.
 
-```text
-karli/
-├── apps/
-│   ├── daemon/              # Host runtime: SQLite, Karli MCP, sleep-safe scheduler, sandbox, BYO drivers, Supabase E2EE tunnel
-│   ├── desktop/             # Electron + React 19 + @ui-sdk/react (bundles daemon, split-pane artifacts, schedules, mobile channel)
-│   └── mobile/              # Expo (React Native) + NativeWind + shadcn/ui for mobile + interactive artifact WebView sheet
-├── supabase/
-│   ├── config.toml          # Local Supabase stack configuration
-│   ├── migrations/          # Postgres schema + Row Level Security policies
-│   └── functions/           # Edge Functions (push-notify, pair-device)
-├── packages/
-│   ├── protocol/            # @karli/protocol — Zod contracts, RPC/events, X25519+AES-GCM E2EE
-│   ├── client-runtime/      # @karli/client-runtime — Supabase Realtime channel client & reactive store
-│   ├── agents/              # @karli/agents — Claude Code / Gemini / Codex / Direct drivers + Karli MCP
-│   ├── sandbox/             # @karli/sandbox — Tier 1 local workspace + Tier 2 Docker/Podman virtual computer
-│   ├── artifacts/           # @karli/artifacts — Sandboxed interactive artifact runtime & postMessage bridge
-│   └── ui-desktop/          # @karli/ui-desktop — Muse-inspired React 19 + @ui-sdk/react primitives
-└── docs/
-    └── plan.md              # Full architecture and phased roadmap
-```
+Give Karli persistent memory, soul, skills, routines, apps, and its own virtual computer — running directly on your own machine with the AI subscriptions and models you already use. No token markup, no cloud lock-in, and full privacy over your files and sessions.
 
-## Quick Start
+Use it on **Desktop** (Electron + React 19) and **Mobile** (iOS & Android via Expo), linked through an end-to-end encrypted Supabase channel.
+
+It is an open-source alternative to **Meta Muse**, **Grok Bot**, **Claude Duet**, and **OpenClaw**.
+
+## Features
+
+- **Persistent Soul, Memory & Skills** — editable identity, Markdown + SQLite FTS5 long-term memory, daily logs, and self-improving skills
+- **One continuous Main Chat + Side Chats** — automatic rolling context compaction so long conversations stay fast and coherent
+- **Dedicated Computer & Browser Use** — run Karli inside an isolated Linux Virtual Computer (noVNC), directly on your Host Mac (`agent-desktop` & `agent-browser`), or in a lightweight Local Workspace Sandbox
+- **Inline "Take Control" Private Sign-In** — when Karli hits a login screen, take control right inside chat, sign in privately while agent tools are paused, and hand control back with one click
+- **Sleep-Safe Routines & Background Daemon** — detached host daemon with macOS menubar tray, optional LaunchAgent auto-start, wake-from-sleep catch-up, and proactive multi-message check-ins
+- **8 Native Interactive Studios** — Docs, Slides, Sheets, Design, Data Dashboards, Whiteboard, Video Editing, and Interactive Apps powered by [`ui-sdk.dev`](https://ui-sdk.dev/)
+- **Bring Your Own Subscriptions** — Claude Code, Antigravity / Gemini CLI, Codex CLI, OpenCode, Ollama, or direct API keys with automatic multi-tier model failover
+- **250+ Connected Apps & Custom MCP** — Composio MCP and Vercel `agent-desktop` baked in, native macOS integrations (Messages, Mail, Notes, Reminders, Calendar), plus any custom MCP server
+- **End-to-End Encrypted Desktop ↔ Mobile Sync** — X25519 + AES-GCM encrypted Realtime tunnel backed by Supabase Auth and strict Postgres Row Level Security
+- **Custom Animated Character Avatars** — generate and switch expressive looping companion avatars directly in Settings
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### A dedicated computer with private sign-in
+
+Give Karli a full Linux desktop VM with live noVNC, native macOS automation via `agent-desktop` / `agent-browser`, or a local workspace sandbox. Watch it work, click **Take Control** inline in chat to log into private sites, and hand control back without ever exposing passwords.
+
+<img src="./docs/screenshots/computer.png" alt="Karli's Computer modal with Linux Virtual Computer, Host Mac, and Local Workspace modes" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### 8 native interactive studios
+
+Karli builds live **Docs, Slides, Sheets, Design, Data Dashboards, Whiteboards, Video Projects, and Interactive Apps** you can edit collaboratively, comment on, share by link, or open side-by-side in split view.
+
+<img src="./docs/screenshots/artifacts.png" alt="Karli Artifacts Studio showcasing Docs, Slides, Sheets, Design, Data, Whiteboard, Video Editing, and App" width="100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### Sleep-safe routines & proactive check-ins
+
+Schedule recurring briefs, reviews, or workspace checks. Karli's detached host daemon runs in the background, catches up after sleep, applies your saved model failover chain, and messages you proactively only when something needs attention.
+
+<img src="./docs/screenshots/routines.png" alt="Scheduled Tasks and built-in routine templates in Karli" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### Connected apps, macOS access & custom MCP
+
+Connect GitHub, Linear, Notion, Slack, Google Workspace, Cloudflare, Datadog, native macOS apps (Messages, Mail, Notes, Reminders, Calendar), and custom MCP servers — with Composio and `agent-desktop` built right into the runtime.
+
+<img src="./docs/screenshots/integrations.png" alt="Connect Apps catalog showing developer tools, macOS integrations, and Custom MCP" width="100%">
+
+</td>
+</tr>
+</table>
+
+## Quick start
+
+### Prerequisites
+
+- **Node.js `>= 22`** and **pnpm `>= 9`**
+- At least one local AI CLI or model provider (**Claude Code**, **Gemini CLI / Antigravity**, **Codex CLI**, **OpenCode**, **Ollama**, or an API key)
+- *(Optional)* **Docker Desktop** or Apple `container` CLI for isolated Linux Virtual Computers
+- *(Optional)* **Supabase CLI** + Docker for running the local Supabase auth/sync stack
+
+### Install and run
 
 ```bash
+git clone https://github.com/FroelingDev/Karli.git
+cd Karli
+
 pnpm install
+cp .env.example .env
 pnpm build
-pnpm typecheck
-pnpm test
+```
 
-# Launch Karli Desktop (auto-starts Karli Daemon in an isolated child process)
+Launch Karli Desktop (automatically spawns or attaches to the isolated Karli Host Daemon):
+
+```bash
 pnpm desktop
+```
 
-# Launch Karli Mobile (Expo iOS / Android)
+Launch Karli Mobile (Expo iOS / Android):
+
+```bash
 pnpm mobile
 ```
 
-To run the local Supabase stack (requires Docker):
+Run the local Supabase stack (requires Docker):
+
 ```bash
 pnpm supabase:start
 ```
 
-Copy `.env.example` to `.env` and fill in your own credentials. No secrets are committed to this repository.
+> Copy [`.env.example`](./.env.example) to `.env` (and `apps/desktop/.env.local` / `apps/mobile/.env.local` as documented inside) to configure Supabase, Composio, or avatar generation keys. No secrets are committed to this repository.
+
+## BYO AI providers & model routing
+
+Karli never forces a proprietary API proxy. Connect whichever CLI subscriptions or local/cloud models you already have, and configure a **Primary → Secondary → Fallback** chain with automatic failover:
+
+| Provider | How it runs | Best for |
+| --- | --- | --- |
+| **Claude Code** | Local `claude` CLI driver | Deep reasoning, tool use, coding & artifacts |
+| **Antigravity / Gemini CLI** | Local ACP / `gemini` CLI driver | Fast multimodal & long-context workflows |
+| **Codex CLI** | Local `codex` CLI driver | Autonomous software engineering tasks |
+| **OpenCode** | Auto-discovered local OpenCode V2 server | Flexible multi-provider local orchestration |
+| **Ollama / Local Models** | Local OpenAI-compatible endpoint | 100% offline & free local execution |
+| **Direct API Keys** | Stored locally in Settings → Secrets | Direct Anthropic / OpenAI / Google API access |
+
+See [docs/free-local-coding.md](./docs/free-local-coding.md) for zero-cost local model setups.
+
+## Virtual computer & private browser sign-in
+
+Karli supports three execution modes selectable anytime from **Karli's Computer**:
+
+1. **Linux Virtual Computer (`linux-vm`)** — Isolated Ubuntu 24.04 container running Xvfb, Openbox, AT-SPI, Vercel `agent-desktop` + `agent-browser`, and a live noVNC desktop screen. Each chat gets a persistent, isolated browser profile so cookies survive across turns.
+2. **Host Mac (`host-desktop`)** — Drives native macOS apps via accessibility trees (`agent-desktop`) and opens a local headed Chromium window (`agent-browser --headed`) with per-chat profiles when Docker is not running.
+3. **Local Workspace Sandbox (`local-workspace`)** — Fast folder-scoped shell and file tools with zero container startup overhead.
+
+When Karli needs access to an authenticated website (such as LinkedIn, GitHub, or Notion):
+1. Karli calls `karli_computer_request_sign_in`, which pauses all agent desktop, browser, shell, and screenshot tools (`humanControl = true`).
+2. An inline **Take Control** browser card appears right inside the chat stream (with live noVNC in Linux VM mode, or a headed browser window in Host Mac mode).
+3. You sign in privately — Karli never sees your password or screenshots while paused — and click **I'm signed in** to hand control back.
+
+## Background daemon & persistence
+
+- **Isolated host process:** `apps/daemon` owns SQLite state, local CLI drivers, OAuth tokens, files, virtual computer sandboxes, and scheduled routines — keeping Electron's main process fast and thin.
+- **Background & menubar mode:** Closing the Karli window keeps Karli running in the macOS menubar tray; reopening the window re-attaches seamlessly to the running daemon.
+- **Launch at login & wake catch-up:** Enable **Start Karli daemon at login** in **Settings → General** to install a macOS LaunchAgent (`com.karli.daemon`). When your Mac wakes from sleep, Karli immediately ticks overdue schedules and delivers missed check-ins.
+
+## Architecture & workspace layout
+
+```text
+karli/
+├── apps/
+│   ├── daemon/              # Host runtime: SQLite + FTS5 memory, Karli MCP, sleep-safe scheduler, sandbox, BYO drivers, E2EE tunnel
+│   ├── desktop/             # Electron + React 19 + @ui-sdk/react (Main Chat, Inspector, 8 Studios, Computer live screen, Tray)
+│   └── mobile/              # Expo (React Native) + NativeWind + React Native Reusables + interactive artifact WebView sheet
+├── packages/
+│   ├── protocol/            # @karli/protocol — Zod contracts, RPC/events, X25519 + AES-GCM E2EE crypto
+│   ├── client-runtime/      # @karli/client-runtime — Supabase Realtime channel client & reactive store
+│   ├── agents/              # @karli/agents — Claude Code / Antigravity / Codex / OpenCode / Direct drivers + Karli MCP server
+│   ├── sandbox/             # @karli/sandbox — Local Workspace, Host Mac, and Linux Virtual Computer (noVNC + agent-browser)
+│   ├── artifacts/           # @karli/artifacts — Sandboxed interactive artifact runtime & postMessage bridge
+│   ├── dashboard/           # @karli/dashboard — Interactive data & chart studio primitives
+│   ├── design/              # @karli/design — Vector/canvas design studio engine
+│   ├── sheets/              # @karli/sheets — Formula-capable spreadsheet studio & XLSX export
+│   └── ui-desktop/          # @karli/ui-desktop — Muse-inspired React 19 design tokens & @ui-sdk/react components
+├── supabase/
+│   ├── config.toml          # Local Supabase stack configuration
+│   ├── migrations/          # Postgres schema + strict Row Level Security (auth.uid() = user_id)
+│   └── functions/           # Edge Functions (push-notify, pair-device)
+└── docs/                    # Architecture plans, design specs, and guides
+```
+
+## Development
+
+Common workspace commands (powered by pnpm + Turborepo):
+
+```bash
+pnpm build          # Build all packages, daemon, and desktop bundles
+pnpm typecheck      # Run TypeScript checks across all 12 packages
+pnpm test           # Run Vitest unit & integration test suites
+pnpm dev            # Run packages in watch mode
+pnpm daemon         # Run the host daemon standalone
+pnpm desktop        # Launch Karli Desktop (Electron)
+pnpm mobile         # Launch Karli Mobile (Expo)
+```
+
+## Documentation
+
+- [Architecture & Roadmap](./docs/plan.md)
+- [Design System (`DESIGN.md`)](./DESIGN.md)
+- [One Main Chat Product Model](./docs/product-model-one-chat.md)
+- [Character System & Soul/Memory](./docs/karli-character.md)
+- [Avatar Generation Pipeline](./docs/avatar-generation.md)
+- [Free & Local Coding Models](./docs/free-local-coding.md)
+- [Agent Guidelines (`AGENTS.md`)](./AGENTS.md)
+
+## Stack
+
+- **TypeScript 5.8**, **pnpm**, and **Turborepo**
+- **Electron**, **React 19**, **Vite**, and **[`ui-sdk.dev`](https://ui-sdk.dev/)**
+- **Expo (React Native)**, **NativeWind**, and **React Native Reusables**
+- **Node.js SQLite (`node:sqlite` + FTS5)** and **Model Context Protocol (MCP)**
+- **Supabase** (Auth, Postgres + RLS, Realtime Presence/Broadcast, Storage, Edge Functions) + **X25519 / AES-GCM E2EE**
+- **Docker / Apple `container`**, **noVNC**, **Vercel Labs `agent-desktop` & `agent-browser`**, and **Composio**
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run `pnpm typecheck` and `pnpm test` before opening a PR, and never commit real credentials, tokens or `.env` files.
+Issues and pull requests are welcome. Before opening a PR:
+
+1. Run `pnpm typecheck` and `pnpm test` and make sure all packages pass.
+2. Follow [`DESIGN.md`](./DESIGN.md) for visual changes and [`AGENTS.md`](./AGENTS.md) for architectural boundaries.
+3. Never commit real credentials, tokens, or `.env` files.
 
 ## License
 
-[MIT](./LICENSE) © Karli Contributors
+Karli is licensed under the [MIT License](./LICENSE).

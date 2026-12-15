@@ -393,7 +393,7 @@ describe("@karli/daemon HTTP + WebSocket RPC", () => {
       body: JSON.stringify({ humanControl: false }),
     });
 
-    // Verify karli_computer_request_sign_in validates URLs and rejects host-desktop mode
+    // Verify karli_computer_request_sign_in validates URLs and rejects local-workspace mode
     await expect(
       daemon.orchestrator.handleMcpCallback({
         action: "computer_request_sign_in",
@@ -403,14 +403,76 @@ describe("@karli/daemon HTTP + WebSocket RPC", () => {
       }),
     ).rejects.toThrow(/http/i);
 
-    const signInInHostMode = await daemon.orchestrator.handleMcpCallback({
+    await fetch(`${daemon.url}/api/computer/mode`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "local-workspace" }),
+    });
+
+    const signInInLocalMode = await daemon.orchestrator.handleMcpCallback({
       action: "computer_request_sign_in",
       threadId,
       runId: "test-run",
       params: { url: "https://github.com/login", service: "GitHub" },
     });
-    expect(signInInHostMode.ok).toBe(false);
-    expect(signInInHostMode.status).toBe("open_failed");
+    expect(signInInLocalMode.ok).toBe(false);
+    expect(signInInLocalMode.status).toBe("open_failed");
+    expect(String(signInInLocalMode.stderr)).toMatch(/Linux Virtual Computer or Host Mac/i);
+
+    // Verify Host Mac mode supports headed sign-in + blocking pause + hand-back completion
+    await fetch(`${daemon.url}/api/computer/mode`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "host-desktop" }),
+    });
+
+    const capturedBrowserCalls: Array<{ args: string[]; headed?: boolean }> = [];
+    const origRunBrowser = daemon.orchestrator.virtualComputer!.runAgentBrowser.bind(
+      daemon.orchestrator.virtualComputer!,
+    );
+    daemon.orchestrator.virtualComputer!.runAgentBrowser = async (args, tId, opts) => {
+      capturedBrowserCalls.push({ args, headed: opts?.headed });
+      return { stdout: "opened", stderr: "", exitCode: 0, timedOut: false, durationMs: 1 };
+    };
+
+    const signInPromise = daemon.orchestrator.handleMcpCallback({
+      action: "computer_request_sign_in",
+      threadId,
+      runId: "test-run",
+      params: { url: "https://www.linkedin.com/login", service: "LinkedIn" },
+    });
+
+    // Wait for pendingSignInRequest to be registered (getStatus checks Docker/binaries)
+    let pendingReq = daemon.orchestrator.pendingSignInRequest;
+    const deadline = Date.now() + 3_000;
+    while (!pendingReq && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+      pendingReq = daemon.orchestrator.pendingSignInRequest;
+    }
+    expect(pendingReq?.service).toBe("LinkedIn");
+    expect(daemon.orchestrator.virtualComputer!.getHumanControl()).toBe(true);
+    expect(capturedBrowserCalls[0]).toEqual({
+      args: ["open", "https://www.linkedin.com/login"],
+      headed: true,
+    });
+
+    // Complete sign-in via HTTP API (simulating user clicking "I'm signed in" on inline chat card)
+    const completeResp = await fetch(
+      `${daemon.url}/api/computer/sign-in/${encodeURIComponent(pendingReq!.requestId)}/complete`,
+      { method: "POST" },
+    );
+    expect(completeResp.status).toBe(200);
+
+    const signInResult = await signInPromise;
+    expect(signInResult).toMatchObject({
+      ok: true,
+      status: "signed_in",
+      service: "LinkedIn",
+    });
+    expect(daemon.orchestrator.virtualComputer!.getHumanControl()).toBe(false);
+    expect(daemon.orchestrator.pendingSignInRequest).toBeNull();
+
+    daemon.orchestrator.virtualComputer!.runAgentBrowser = origRunBrowser;
 
     ws.close();
   });

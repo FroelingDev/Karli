@@ -44,6 +44,7 @@ export type BroadcastFn = (message: ChannelMessage) => void;
 interface ActiveRun {
   runId: string;
   driver: AgentDriverId;
+  proactive: boolean;
   abortController: AbortController;
   messagesSentViaMcp: number;
   sentMcpTexts: string[];
@@ -396,11 +397,12 @@ export class KarliOrchestrator {
         const text = String(params.text ?? "").trim();
         if (!text) return { ok: false };
         const driver = active?.driver ?? this.db.getThread(threadId)?.activeDriver ?? "direct-api";
+        const isProactive = Boolean(params.proactive) || Boolean(active?.proactive);
         const event = this.db.appendEvent(threadId, "karli_message", {
           text,
           driver,
           artifactId: typeof params.artifactId === "string" ? params.artifactId : undefined,
-          proactive: Boolean(params.proactive),
+          proactive: isProactive,
         });
         if (active) {
           active.messagesSentViaMcp += 1;
@@ -1308,6 +1310,42 @@ export class KarliOrchestrator {
     return next;
   }
 
+  private buildCandidateChain(
+    driverId: AgentDriverId,
+  ): Array<{ driver: AgentDriverId; model?: string; tier: string }> {
+    const settings = this.db.getModelRoutingSettings();
+    const resolveModelForDriver = (targetDriver: AgentDriverId): string | undefined => {
+      const slots = [settings.primary, settings.secondary, settings.tertiary];
+      return slots.find((slot) => slot?.driver === targetDriver)?.model;
+    };
+
+    const candidateChain: Array<{ driver: AgentDriverId; model?: string; tier: string }> = [
+      { driver: driverId, model: resolveModelForDriver(driverId), tier: "primary" },
+    ];
+
+    if (settings.autoFallback && driverId === settings.primary.driver) {
+      if (settings.secondary && settings.secondary.driver !== driverId) {
+        candidateChain.push({
+          driver: settings.secondary.driver,
+          model: settings.secondary.model,
+          tier: "secondary",
+        });
+      }
+      if (
+        settings.tertiary &&
+        !candidateChain.some((c) => c.driver === settings.tertiary!.driver)
+      ) {
+        candidateChain.push({
+          driver: settings.tertiary.driver,
+          model: settings.tertiary.model,
+          tier: "tertiary",
+        });
+      }
+    }
+
+    return candidateChain;
+  }
+
   private async runScheduledTurn(threadId: string, schedule: Schedule): Promise<void> {
     const thread =
       this.db.getThread(threadId) ??
@@ -1318,15 +1356,22 @@ export class KarliOrchestrator {
         title: schedule.name,
       });
 
-    const driverId = thread.activeDriver;
-    const driver = this.registry.get(driverId);
-    if (!driver) return;
+    const settings = this.db.getModelRoutingSettings();
+    const driverId: AgentDriverId =
+      this.db.hasSavedModelRoutingSettings() && this.registry.get(settings.primary.driver)
+        ? settings.primary.driver
+        : thread.activeDriver;
+
+    const candidateChain = this.buildCandidateChain(driverId);
+    const firstCandidate = candidateChain[0]!;
+    if (!this.registry.get(firstCandidate.driver)) return;
 
     const runId = crypto.randomUUID();
     const abortController = new AbortController();
     const activeRun: ActiveRun = {
       runId,
       driver: driverId,
+      proactive: true,
       abortController,
       messagesSentViaMcp: 0,
       sentMcpTexts: [],
@@ -1334,87 +1379,128 @@ export class KarliOrchestrator {
     };
     this.activeRuns.set(threadId, activeRun);
 
+    const statusStartEvent = this.db.appendEvent(threadId, "tool_status", {
+      runId,
+      toolName: "schedule",
+      label: `Running ${schedule.name}…`,
+      state: "running",
+    });
+    this.broadcast({ type: "event", event: statusStartEvent });
+
     try {
       this.compactThreadIfNeeded(threadId);
       const compactionState = this.db.getThreadCompactionState(threadId);
       const history = this.db.getEventsSince(threadId, 0);
-      const result = await driver.runTurn({
-        threadId,
-        runId,
-        prompt: schedule.goal,
-        history,
-        memoryContext: this.memory.getPromptContext(),
-        skillsContext: this.skills.getPromptIndex(),
-        threadSummary: compactionState.summary,
-        resumeSessionId: null,
-        workspaceDir: this.workspaceDir,
-        mcpConfigPath: this.mcpConfigPath,
-        proactive: true,
-        signal: abortController.signal,
-        callbacks: {
-          onDelta: (delta) => {
-            this.broadcast({ type: "stream_delta", threadId, runId, delta });
-          },
-          onMessage: (text, opts) => {
-            activeRun.messagesSentViaMcp += 1;
-            activeRun.sentMcpTexts.push(text);
-            const msgEvent = this.db.appendEvent(threadId, "karli_message", {
-              text,
-              driver: driverId,
-              artifactId: opts?.artifactId,
-              proactive: true,
-            });
-            this.broadcast({ type: "event", event: msgEvent });
-          },
-          onToolStatus: (status) => {
-            const statusEvent = this.db.appendEvent(threadId, "tool_status", {
-              runId,
-              toolName: status.toolName,
-              label: status.label,
-              state: status.state,
-              detail: status.detail,
-            });
-            this.broadcast({ type: "event", event: statusEvent });
-          },
-          onArtifact: (incoming) => {
-            const existing = this.db.getArtifact(incoming.id);
-            const persisted = existing
-              ? this.db.updateArtifact({
-                  artifactId: existing.id,
-                  title: incoming.title,
-                  category: incoming.category,
-                  sourceCode: incoming.sourceCode,
-                  uiState: incoming.uiState,
-                })
-              : this.db.createArtifact({
-                  id: incoming.id,
-                  threadId,
-                  title: incoming.title,
-                  kind: incoming.kind,
-                  category: incoming.category,
-                  sourceCode: incoming.sourceCode,
-                  uiState: incoming.uiState,
-                  teamId: incoming.teamId,
-                  sharedWithTeam: incoming.sharedWithTeam,
-                  createdByName: incoming.createdByName ?? "Karli",
-                });
-            const artifactEvent = this.db.appendEvent(threadId, "artifact_updated", {
-              artifact: persisted,
-            });
-            this.broadcast({ type: "event", event: artifactEvent });
-          },
-          onNoReply: () => {
-            activeRun.silent = true;
-          },
-        },
-      });
+      let result: Awaited<ReturnType<NonNullable<ReturnType<AgentDriverRegistry["get"]>>["runTurn"]>> | null = null;
+      let lastError: unknown = null;
+      let executedDriverId: AgentDriverId = driverId;
 
-      const isSilent = activeRun.silent || Boolean(result.silent);
+      for (let i = 0; i < candidateChain.length; i += 1) {
+        const candidate = candidateChain[i]!;
+        const candidateDriver = this.registry.get(candidate.driver);
+        if (!candidateDriver) continue;
+
+        activeRun.driver = candidate.driver;
+        executedDriverId = candidate.driver;
+
+        if (i > 0) {
+          const fallbackNotice = this.db.appendEvent(threadId, "system_notice", {
+            level: "info",
+            message: `Scheduled run "${schedule.name}" falling back to ${candidate.tier} model (${candidate.driver} · ${candidate.model ?? "default"})`,
+          });
+          this.broadcast({ type: "event", event: fallbackNotice });
+        }
+
+        try {
+          result = await candidateDriver.runTurn({
+            threadId,
+            runId,
+            prompt: schedule.goal,
+            model: candidate.model,
+            history,
+            memoryContext: this.memory.getPromptContext(),
+            skillsContext: this.skills.getPromptIndex(),
+            threadSummary: compactionState.summary,
+            resumeSessionId: null,
+            workspaceDir: this.workspaceDir,
+            mcpConfigPath: this.mcpConfigPath,
+            proactive: true,
+            signal: abortController.signal,
+            callbacks: {
+              onDelta: (delta) => {
+                this.broadcast({ type: "stream_delta", threadId, runId, delta });
+              },
+              onMessage: (text, opts) => {
+                activeRun.messagesSentViaMcp += 1;
+                activeRun.sentMcpTexts.push(text);
+                const msgEvent = this.db.appendEvent(threadId, "karli_message", {
+                  text,
+                  driver: candidate.driver,
+                  artifactId: opts?.artifactId,
+                  proactive: true,
+                });
+                this.broadcast({ type: "event", event: msgEvent });
+              },
+              onToolStatus: (status) => {
+                const statusEvent = this.db.appendEvent(threadId, "tool_status", {
+                  runId,
+                  toolName: status.toolName,
+                  label: status.label,
+                  state: status.state,
+                  detail: status.detail,
+                });
+                this.broadcast({ type: "event", event: statusEvent });
+              },
+              onArtifact: (incoming) => {
+                const existing = this.db.getArtifact(incoming.id);
+                const persisted = existing
+                  ? this.db.updateArtifact({
+                      artifactId: existing.id,
+                      title: incoming.title,
+                      category: incoming.category,
+                      sourceCode: incoming.sourceCode,
+                      uiState: incoming.uiState,
+                    })
+                  : this.db.createArtifact({
+                      id: incoming.id,
+                      threadId,
+                      title: incoming.title,
+                      kind: incoming.kind,
+                      category: incoming.category,
+                      sourceCode: incoming.sourceCode,
+                      uiState: incoming.uiState,
+                      teamId: incoming.teamId,
+                      sharedWithTeam: incoming.sharedWithTeam,
+                      createdByName: incoming.createdByName ?? "Karli",
+                    });
+                const artifactEvent = this.db.appendEvent(threadId, "artifact_updated", {
+                  artifact: persisted,
+                });
+                this.broadcast({ type: "event", event: artifactEvent });
+              },
+              onNoReply: () => {
+                activeRun.silent = true;
+              },
+            },
+          });
+          lastError = null;
+          break;
+        } catch (err) {
+          lastError = err;
+          if (abortController.signal.aborted) break;
+        }
+      }
+
+      if (lastError) {
+        throw lastError;
+      }
+
+      const isSilent = activeRun.silent || Boolean(result?.silent);
       const scheduledFinalText = resolveFinalTextToEmit(activeRun, result);
       if (scheduledFinalText) {
         const finalEvent = this.db.appendEvent(threadId, "karli_message", {
           text: scheduledFinalText,
-          driver: driverId,
+          driver: executedDriverId,
           proactive: true,
         });
         this.broadcast({ type: "event", event: finalEvent });
@@ -1426,6 +1512,7 @@ export class KarliOrchestrator {
         silent: isSilent,
       });
       this.broadcast({ type: "event", event: firedEvent });
+      this.compactThreadIfNeeded(threadId);
     } catch (err) {
       const notice = this.db.appendEvent(threadId, "system_notice", {
         level: "error",
@@ -1498,35 +1585,7 @@ export class KarliOrchestrator {
     });
     this.broadcast({ type: "event", event: userEvent });
 
-    const settings = this.db.getModelRoutingSettings();
-    const resolveModelForDriver = (targetDriver: AgentDriverId): string | undefined => {
-      const slots = [settings.primary, settings.secondary, settings.tertiary];
-      return slots.find((slot) => slot?.driver === targetDriver)?.model;
-    };
-
-    const candidateChain: Array<{ driver: AgentDriverId; model?: string; tier: string }> = [
-      { driver: driverId, model: resolveModelForDriver(driverId), tier: "primary" },
-    ];
-
-    if (settings.autoFallback && driverId === settings.primary.driver) {
-      if (settings.secondary && settings.secondary.driver !== driverId) {
-        candidateChain.push({
-          driver: settings.secondary.driver,
-          model: settings.secondary.model,
-          tier: "secondary",
-        });
-      }
-      if (
-        settings.tertiary &&
-        !candidateChain.some((c) => c.driver === settings.tertiary!.driver)
-      ) {
-        candidateChain.push({
-          driver: settings.tertiary.driver,
-          model: settings.tertiary.model,
-          tier: "tertiary",
-        });
-      }
-    }
+    const candidateChain = this.buildCandidateChain(driverId);
 
     const firstCandidate = candidateChain[0]!;
     if (!this.registry.get(firstCandidate.driver)) {
@@ -1543,6 +1602,7 @@ export class KarliOrchestrator {
     const activeRun: ActiveRun = {
       runId,
       driver: driverId,
+      proactive: false,
       abortController,
       messagesSentViaMcp: 0,
       sentMcpTexts: [],

@@ -1734,6 +1734,13 @@ export class KarliDatabase {
     return Number(res.changes) > 0;
   }
 
+  hasSavedModelRoutingSettings(): boolean {
+    const row = this.db
+      .prepare(`SELECT 1 FROM settings WHERE key = ?`)
+      .get("model_routing");
+    return Boolean(row);
+  }
+
   getModelRoutingSettings(): ModelRoutingSettings {
     const row = this.db
       .prepare(`SELECT value_json FROM settings WHERE key = ?`)

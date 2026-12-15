@@ -3,11 +3,17 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startKarliDaemon } from "./server.js";
+import {
+  getEntryMtimeMs,
+  removeDaemonStateIfOwned,
+  writeDaemonState,
+} from "./daemon-state.js";
 
 export * from "./server.js";
 export * from "./orchestrator.js";
 export * from "./scheduler.js";
 export * from "./channel-tunnel.js";
+export * from "./daemon-state.js";
 export * from "./storage/db.js";
 export * from "./memory/memory-store.js";
 
@@ -57,12 +63,25 @@ async function runCli(): Promise<void> {
   }
 
   const port = process.env.KARLI_PORT ? Number(process.env.KARLI_PORT) : 4821;
+  const entryPath = fileURLToPath(import.meta.url);
 
   const daemon = await startKarliDaemon({ port, dataDir });
+
+  writeDaemonState(dataDir, {
+    pid: process.pid,
+    port: daemon.port,
+    url: daemon.url,
+    wsUrl: daemon.wsUrl,
+    hostId: daemon.hostId,
+    entryPath,
+    entryMtimeMs: getEntryMtimeMs(entryPath),
+    startedAt: new Date().toISOString(),
+  });
 
   // Structured ready line parsed by Electron's main process child spawner
   process.stdout.write(
     `KARLI_DAEMON_READY ${JSON.stringify({
+      pid: process.pid,
       port: daemon.port,
       url: daemon.url,
       wsUrl: daemon.wsUrl,
@@ -70,11 +89,17 @@ async function runCli(): Promise<void> {
     })}\n`,
   );
 
+  let shuttingDown = false;
   const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    removeDaemonStateIfOwned(dataDir, process.pid);
     await daemon.close();
     process.exit(0);
   };
 
+  // Detached background daemons should stay alive if a parent shell/UI disconnects
+  process.on("SIGHUP", () => undefined);
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }

@@ -31,7 +31,8 @@ import { ArtifactsPage, renderCategoryIcon } from "./components/ArtifactsPage.js
 import { AuthLoadingScreen, AuthScreen } from "./components/AuthScreen.js";
 import { ChannelsDialog } from "./components/ChannelsDialog.js";
 import { ComputerModal } from "./components/ComputerModal.js";
-import { ConnectAppsModal } from "./components/ConnectAppsModal.js";
+import { BUILT_IN_PLUGIN_SLUGS, ConnectAppsModal } from "./components/ConnectAppsModal.js";
+import { InlineSignInCard } from "./components/InlineSignInCard.js";
 import {
   ArchiveGlassIcon,
   ArtifactGlassIcon,
@@ -50,8 +51,7 @@ import {
   ScheduleGlassIcon,
   SearchGlassIcon,
   SendGlassIcon,
-  SpaceGlassIcon,
-  StarBadgeGlassIcon,
+  SidebarToggleGlassIcon,
   SwatchesGlassIcon,
   ThreadGlassIcon,
   TrashGlassIcon,
@@ -65,6 +65,7 @@ import {
 } from "./components/InlineQuoteInput.js";
 import { KarliInspectorPanel } from "./components/KarliInspectorPanel.js";
 import { KarliAvatar } from "./components/KarliAvatar.js";
+import { DEFAULT_KARLI_AVATAR } from "./components/defaultAvatar.js";
 import { KarliStatusBubble } from "./components/KarliStatusBubble.js";
 import { MarkdownMessage } from "./components/MarkdownMessage.js";
 import { ArtifactChatCard } from "./components/ArtifactChatCard.js";
@@ -221,7 +222,6 @@ function KarliWorkspace({
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
   const [openArtifactIds, setOpenArtifactIds] = React.useState<string[]>([]);
   const [openArtifactId, setOpenArtifactId] = React.useState<string | null>(null);
-  const [selectedSpaceId, setSelectedSpaceId] = React.useState<string | null>(null);
   const [artifactLayout, setArtifactLayout] = React.useState<"split" | "full">("split");
   const [splitPercent, setSplitPercent] = React.useState<number>(38);
   const [isSplitResizing, setIsSplitResizing] = React.useState(false);
@@ -303,6 +303,7 @@ function KarliWorkspace({
     saveModelSettings,
     refreshAgents,
     setComputerMode,
+    setComputerHumanControl,
     completeComputerSignIn,
     cancelComputerSignIn,
     startComputer,
@@ -349,8 +350,6 @@ function KarliWorkspace({
     compactThread,
     connectChannel,
     disconnectChannel,
-    createSpace,
-    deleteSpace,
   } = useDaemonConnection({
     onNavigatePage: (page) => {
       if (page === "settings") {
@@ -746,20 +745,38 @@ function KarliWorkspace({
     ? (snapshot.activityByThread[activeThreadId] ?? IDLE_ACTIVITY)
     : IDLE_ACTIVITY;
 
-  // The user's own character (null = built-in Karli mark) and what it should be doing.
+  // The user's own character (or the built-in animated Karli hedgehog) and what it should be doing.
   const avatars = React.useMemo(() => Object.values(snapshot.avatarsById), [snapshot.avatarsById]);
   const activeAvatar = React.useMemo(() => getActiveAvatar(snapshot), [snapshot]);
-  const characterName = activeAvatar?.spec.name ?? "Karli";
+  const displayAvatar = activeAvatar ?? DEFAULT_KARLI_AVATAR;
+  const characterName = displayAvatar.spec.name;
   const [celebrate, setCelebrate] = React.useState(false);
+  const celebrateTimerRef = React.useRef<number | null>(null);
+  const triggerCelebrate = React.useCallback((durationMs = 2600) => {
+    setCelebrate(true);
+    if (celebrateTimerRef.current !== null) {
+      window.clearTimeout(celebrateTimerRef.current);
+    }
+    celebrateTimerRef.current = window.setTimeout(() => {
+      setCelebrate(false);
+      celebrateTimerRef.current = null;
+    }, durationMs);
+  }, []);
+  React.useEffect(
+    () => () => {
+      if (celebrateTimerRef.current !== null) {
+        window.clearTimeout(celebrateTimerRef.current);
+      }
+    },
+    [],
+  );
   const previousActivityState = React.useRef(activeActivity.state);
   React.useEffect(() => {
     const finished = previousActivityState.current === "running" && activeActivity.state === "idle";
     previousActivityState.current = activeActivity.state;
     if (!finished) return;
-    setCelebrate(true);
-    const timer = window.setTimeout(() => setCelebrate(false), 2500);
-    return () => window.clearTimeout(timer);
-  }, [activeActivity.state]);
+    triggerCelebrate(2500);
+  }, [activeActivity.state, triggerCelebrate]);
   const avatarState = deriveAvatarState({
     snapshot,
     threadId: activeThreadId ?? null,
@@ -773,17 +790,6 @@ function KarliWorkspace({
       ),
     [snapshot.artifactsById],
   );
-
-  const allSpaces = React.useMemo(
-    () =>
-      Object.values(snapshot.spaces).sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-      ),
-    [snapshot.spaces],
-  );
-  const selectedSpace = selectedSpaceId
-    ? snapshot.spaces[selectedSpaceId]
-    : undefined;
 
   const allTeams = React.useMemo(
     () =>
@@ -1258,67 +1264,30 @@ function KarliWorkspace({
         <div className="karli-floating-drag-spacer" />
 
         <div className="karli-floating-center-wrap">
-          <KarliStatusBubble
-            activity={activeActivity}
-            isConnected={isConnected}
-            inspectorOpen={inspectorOpen}
-            onClick={() => setInspectorOpen((prev) => !prev)}
-            name={characterName}
-            mascot={
-              activeAvatar ? (
+          {!inspectorOpen ? (
+            <KarliStatusBubble
+              activity={activeActivity}
+              isConnected={isConnected}
+              inspectorOpen={inspectorOpen}
+              onClick={() => setInspectorOpen((prev) => !prev)}
+              name={characterName}
+              mascot={
                 <KarliAvatar
-                  avatar={activeAvatar}
+                  avatar={displayAvatar}
                   state={avatarState}
                   daemonUrl={daemonUrl}
-                  size={30}
-                  fallback={<BrandGlassIcon size={20} />}
+                  size={52}
+                  fallback={<BrandGlassIcon size={24} />}
                 />
-              ) : undefined
-            }
-          />
+              }
+            />
+          ) : null}
         </div>
 
         <div className="karli-floating-right-controls">
           <ShareFlowDialog thread={activeThread} events={rawEvents} />
         </div>
       </div>
-
-      {selectedSpace ? (
-        <div className="karli-space-context-banner">
-          <span
-            className="karli-space-context-swatch"
-            style={{ background: selectedSpace.color }}
-            aria-hidden="true"
-          />
-          <div className="karli-space-context-copy">
-            <strong>{selectedSpace.name}</strong>
-            <span>
-              {selectedSpace.description || selectedSpace.computerLabel} · own
-              memory · chat stays with {characterName}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="karli-glass-btn"
-            onClick={() => setSelectedSpaceId(null)}
-          >
-            Clear
-          </button>
-          <button
-            type="button"
-            className="karli-glass-btn"
-            title="Delete Space"
-            onClick={() => {
-              if (!window.confirm(`Delete Space “${selectedSpace.name}”?`)) return;
-              deleteSpace(selectedSpace.id)
-                .then(() => setSelectedSpaceId(null))
-                .catch(() => undefined);
-            }}
-          >
-            <TrashGlassIcon size={14} />
-          </button>
-        </div>
-      ) : null}
 
       <KarliMessageStream className="karli-message-scroller">
         <div
@@ -1497,26 +1466,121 @@ function KarliWorkspace({
                   </div>
                 ) : null}
               </div>
-            ) : (
-              <div className="karli-empty">
-                <h2>Hi, I&apos;m Karli.</h2>
-                <p>
-                  Ask me anything — create schedules, build interactive artifacts,
-                  switch AI models, or attach any file below.
-                </p>
+            ) : visibleEvents.length === 0 ? (
+              <div className="karli-empty karli-empty-hero">
+                <button
+                  type="button"
+                  className="karli-empty-hero-avatar-btn"
+                  data-state={avatarState}
+                  aria-label={`Say hello to ${characterName}`}
+                  title={`Say hello to ${characterName}`}
+                  onClick={() => triggerCelebrate(2600)}
+                >
+                  <span className="karli-empty-hero-ring" aria-hidden="true" />
+                  <span className="karli-empty-hero-avatar" data-slot="karli-mascot">
+                    <KarliAvatar
+                      avatar={displayAvatar}
+                      state={avatarState}
+                      daemonUrl={daemonUrl}
+                      size={152}
+                      fallback={<BrandGlassIcon size={54} />}
+                    />
+                  </span>
+                  <span
+                    className="karli-empty-hero-pill"
+                    data-state={
+                      !isConnected
+                        ? "connecting"
+                        : activeActivity.state === "running"
+                          ? "running"
+                          : activeActivity.state === "failed"
+                            ? "failed"
+                            : celebrate
+                              ? "happy"
+                              : "idle"
+                    }
+                  >
+                    <span className="karli-presence-dot" aria-hidden="true" />
+                    <span>
+                      {!isConnected
+                        ? "Connecting…"
+                        : activeActivity.state === "running"
+                          ? activeActivity.label
+                          : activeActivity.state === "failed"
+                            ? "Needs a hand"
+                            : celebrate
+                              ? "Happy to help!"
+                              : characterName}
+                    </span>
+                  </span>
+                </button>
+                <h2>Hi, I&apos;m {characterName}.</h2>
+                <p>What would you like to work on today?</p>
                 {activeThreadId ? (
-                  <div className="karli-empty-actions">
-                    <Button
-                      className="karli-glass-btn karli-glass-pill karli-pill-btn"
+                  <div className="karli-empty-prompts" role="group" aria-label="Quick start suggestions">
+                    <button
+                      type="button"
+                      className="karli-empty-prompt-card"
+                      onClick={() =>
+                        sendPrompt(
+                          activeThreadId,
+                          "Help me plan my top priorities for today and organize what matters most.",
+                          activeThread?.activeDriver,
+                        )
+                      }
+                    >
+                      Help me plan my top priorities for today
+                    </button>
+                    <button
+                      type="button"
+                      className="karli-empty-prompt-card"
+                      onClick={() =>
+                        sendPrompt(
+                          activeThreadId,
+                          "Let's draft a crisp document, deck, or spreadsheet together — ask me what I'm building.",
+                          activeThread?.activeDriver,
+                        )
+                      }
+                    >
+                      Draft a document, presentation, or spreadsheet together
+                    </button>
+                    <button
+                      type="button"
+                      className="karli-empty-prompt-card"
                       onClick={() => setActiveModal("artifacts")}
                     >
-                      <ArtifactGlassIcon size={16} />
-                      <span>Open Artifacts Studio</span>
-                    </Button>
+                      Open Artifacts Studio
+                    </button>
                   </div>
                 ) : null}
               </div>
-            )
+            ) : null
+          ) : null}
+
+          {visibleEvents.length > 0 && isMainChatActive ? (
+            <div className="karli-chat-origin-hero">
+              <button
+                type="button"
+                className="karli-chat-origin-avatar-btn"
+                aria-label={`Say hello to ${characterName}`}
+                title={`Say hello to ${characterName}`}
+                onClick={() => triggerCelebrate(2400)}
+              >
+                <span className="karli-chat-origin-avatar">
+                  <KarliAvatar
+                    avatar={displayAvatar}
+                    state={avatarState}
+                    daemonUrl={daemonUrl}
+                    size={84}
+                    fallback={<BrandGlassIcon size={32} />}
+                  />
+                </span>
+                <span className="karli-chat-origin-name">{characterName}</span>
+              </button>
+              <span className="karli-chat-origin-sub">
+                Main chat · Always here when you need a hand
+              </span>
+            </div>
           ) : null}
 
           {visibleEvents.map((ev, index) => {
@@ -1688,6 +1752,19 @@ function KarliWorkspace({
               </div>
             </div>
           ) : null}
+
+          {pendingSignInRequest &&
+          (!activeThreadId || pendingSignInRequest.threadId === activeThreadId) ? (
+            <div className="karli-imessage-row karli-imessage-row-karli">
+              <InlineSignInCard
+                request={pendingSignInRequest}
+                computerStatus={computerStatus}
+                onComplete={completeComputerSignIn}
+                onCancel={cancelComputerSignIn}
+                onExpandComputer={() => setComputerModalOpen(true)}
+              />
+            </div>
+          ) : null}
         </div>
       </KarliMessageStream>
 
@@ -1799,9 +1876,12 @@ function KarliWorkspace({
 
   React.useEffect(() => {
     if (pendingSignInRequest) {
-      setComputerModalOpen(true);
+      setActiveModal("none");
+      if (pendingSignInRequest.threadId) {
+        setActiveThreadId(pendingSignInRequest.threadId);
+      }
     }
-  }, [pendingSignInRequest]);
+  }, [pendingSignInRequest, setActiveThreadId]);
 
   const anyModalOpen =
     activeModal !== "none" ||
@@ -1809,7 +1889,6 @@ function KarliWorkspace({
     searchOpen ||
     channelsOpen ||
     Boolean(pendingSecretRequest) ||
-    Boolean(pendingSignInRequest) ||
     Boolean(renameModalThread);
 
   const renderSidebarThreadRow = (thread: Thread) => {
@@ -1927,10 +2006,19 @@ function KarliWorkspace({
         className="karli-sidebar"
         data-collapsed={sidebarCollapsed ? "true" : "false"}
       >
-        {/* Top row beside macOS traffic lights: Search & New Chat (collapse via drag or ⌘B) */}
+        {/* Top row beside macOS traffic lights: Toggle Sidebar, Search & New Chat */}
         <div className="karli-sidebar-top-row">
           <div className="karli-traffic-light-spacer" />
           <div className="karli-sidebar-top-actions">
+            <Button
+              aria-label={sidebarCollapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
+              title={sidebarCollapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
+              className="karli-glass-icon-btn"
+              onClick={toggleSidebarCollapsed}
+            >
+              <SidebarToggleGlassIcon size={15} />
+            </Button>
+
             <Button
               aria-label="Search chats and settings (⌘K)"
               title="Search (⌘K)"
@@ -1942,21 +2030,13 @@ function KarliWorkspace({
             </Button>
 
             <Button
-              aria-label="New Space"
-              title="New Space (or ask Karli)"
+              aria-label="New chat"
+              title="New chat"
               className="karli-glass-icon-btn"
               onClick={() => {
-                const name = window.prompt("Name this Space (e.g. Sales, Content)");
-                if (!name?.trim()) return;
-                createSpace({ name: name.trim() })
-                  .then((space) => {
-                    if (!space) return;
-                    setSelectedSpaceId(space.id);
-                    setActiveModal("none");
-                    setOpenArtifactId(null);
-                    if (mainThread) setActiveThreadId(mainThread.id);
-                  })
-                  .catch(() => undefined);
+                setActiveModal("none");
+                setOpenArtifactId(null);
+                createThread(modelSettings.primary.driver);
               }}
             >
               <PlusGlassIcon size={16} />
@@ -1964,19 +2044,16 @@ function KarliWorkspace({
           </div>
         </div>
 
-        {/* Centered Hero Main Bot Tile (Karli) */}
-        {mainThread ? (
-          <div className="karli-hero-bot-wrap">
+        {/* Workspace options: Main chat + Scheduled Tasks + Artifacts (Muse-style clean rows) */}
+        <div className="karli-sidebar-options">
+          {mainThread ? (
             <button
               type="button"
-              title="Karli"
-              aria-label="Karli Main Chat"
-              className="karli-glass-btn karli-hero-bot-tile"
+              title="Main chat"
+              aria-label="Main chat"
+              className="karli-sidebar-option-row"
               data-active={
-                activeModal === "none" &&
-                !openArtifact &&
-                isMainChatActive &&
-                !selectedSpaceId
+                activeModal === "none" && !openArtifact && isMainChatActive
                   ? "true"
                   : "false"
               }
@@ -1984,28 +2061,15 @@ function KarliWorkspace({
                 setActiveModal("none");
                 setActiveThreadId(mainThread.id);
                 setOpenArtifactId(null);
-                setSelectedSpaceId(null);
               }}
             >
-              <div className="karli-hero-bot-avatar">
-                <KarliAvatar
-                  avatar={activeAvatar}
-                  state="idle"
-                  daemonUrl={daemonUrl}
-                  size={sidebarCollapsed ? 32 : 42}
-                  fallback={<BrandGlassIcon size={sidebarCollapsed ? 22 : 28} />}
-                />
-                <span className="karli-hero-bot-star" aria-hidden="true">
-                  <StarBadgeGlassIcon size={sidebarCollapsed ? 9 : 11} />
-                </span>
-              </div>
-              <span className="karli-hero-bot-name">{characterName}</span>
+              <span className="karli-sidebar-option-icon">
+                <ThreadGlassIcon size={16} />
+              </span>
+              <span className="karli-sidebar-option-label">Main chat</span>
             </button>
-          </div>
-        ) : null}
+          ) : null}
 
-        {/* Workspace options: Scheduled Tasks + Artifacts (Plugins lives in the footer) */}
-        <div className="karli-sidebar-options">
           <button
             type="button"
             title="Scheduled Tasks"
@@ -2014,7 +2078,6 @@ function KarliWorkspace({
             data-active={activeModal === "schedules" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
-              setSelectedSpaceId(null);
               setActiveModal("schedules");
             }}
           >
@@ -2035,7 +2098,6 @@ function KarliWorkspace({
             data-active={activeModal === "artifacts" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
-              setSelectedSpaceId(null);
               setActiveModal("artifacts");
             }}
           >
@@ -2049,55 +2111,7 @@ function KarliWorkspace({
           </button>
         </div>
 
-        {/* Spaces = isolated memory + computer walls (not separate chats) */}
-        <nav className="karli-thread-list" aria-label="Spaces">
-          <div className="karli-section-header-row">
-            <span className="karli-section-label">Spaces</span>
-            {allSpaces.length > 0 ? (
-              <span className="karli-section-count">{allSpaces.length}</span>
-            ) : null}
-          </div>
-
-          {allSpaces.length === 0 ? (
-            <div className="karli-sessions-empty">
-              Ask Karli to create a Space, or tap + — each Space gets its own memory.
-            </div>
-          ) : (
-            allSpaces.map((space) => {
-              const isActive =
-                activeModal === "none" &&
-                !openArtifact &&
-                selectedSpaceId === space.id;
-              return (
-                <button
-                  key={space.id}
-                  type="button"
-                  className="karli-thread-row"
-                  data-active={isActive ? "true" : "false"}
-                  title={space.description || space.computerLabel}
-                  onClick={() => {
-                    setActiveModal("none");
-                    setOpenArtifactId(null);
-                    setSelectedSpaceId(space.id);
-                    if (mainThread) setActiveThreadId(mainThread.id);
-                  }}
-                >
-                  <span
-                    className="karli-thread-avatar"
-                    style={{ background: space.color }}
-                    aria-hidden="true"
-                  >
-                    <SpaceGlassIcon size={14} />
-                  </span>
-                  <span className="karli-thread-copy">
-                    <span className="karli-thread-title">{space.name}</span>
-                    <span className="karli-thread-meta">{space.computerLabel}</span>
-                  </span>
-                </button>
-              );
-            })
-          )}
-
+        <nav className="karli-thread-list" aria-label="Chats">
           {sessionThreads.length > 0 ? (
             <div className="karli-archived-group">
               <button
@@ -2144,21 +2158,19 @@ function KarliWorkspace({
 
           <Button
             aria-label="Open Plugins"
-            title="Plugins"
+            title={
+              plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)).length > 0
+                ? `Plugins (${plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)).length} enabled)`
+                : "Plugins"
+            }
             className="karli-glass-icon-btn"
             data-active={activeModal === "plugins" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
-              setSelectedSpaceId(null);
               setActiveModal("plugins");
             }}
           >
             <PluginsGlassIcon size={15} />
-            {plugins.filter((p) => p.enabled).length > 0 ? (
-              <span className="karli-footer-plugins-count">
-                {plugins.filter((p) => p.enabled).length}
-              </span>
-            ) : null}
           </Button>
         </div>
 
@@ -2326,6 +2338,12 @@ function KarliWorkspace({
                 skills={skills}
                 memoryFiles={memoryFiles}
                 activeThread={activeThread}
+                avatar={displayAvatar}
+                avatarState={avatarState}
+                activityLabel={activeActivity.state === "running" ? activeActivity.label : undefined}
+                daemonUrl={daemonUrl}
+                characterName={characterName}
+                onPetAvatar={() => triggerCelebrate(2400)}
                 onToggleSchedule={toggleSchedule}
                 onOpenArtifact={(art) => handleOpenArtifactFullScreen(art, "split")}
                 onOpenComputerModal={() => setComputerModalOpen(true)}
@@ -2333,6 +2351,7 @@ function KarliWorkspace({
                   setInspectorOpen(false);
                   setActiveModal("schedules");
                 }}
+                onOpenCharacterSettings={() => openSettingsModal("character")}
                 onOpenSettings={() => {
                   setInspectorOpen(false);
                   openSettingsModal("models");
@@ -2376,7 +2395,7 @@ function KarliWorkspace({
         activeSandboxTier={activeSandboxTier}
         isConnected={isConnected}
         schedulesCount={schedules.length}
-        pluginsCount={plugins.filter((p) => p.enabled).length}
+        pluginsCount={plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)).length}
         computerStatus={computerStatus}
         secrets={secrets}
         secretStorageBackend={secretStorageBackend}
@@ -2486,15 +2505,13 @@ function KarliWorkspace({
       </Dialog>
 
       <ComputerModal
-        open={computerModalOpen || Boolean(pendingSignInRequest)}
-        onOpenChange={(open) => {
-          if (!open && pendingSignInRequest) return;
-          setComputerModalOpen(open);
-        }}
+        open={computerModalOpen}
+        onOpenChange={(open) => setComputerModalOpen(open)}
         status={computerStatus}
         signInRequest={pendingSignInRequest}
         onCompleteSignIn={completeComputerSignIn}
         onCancelSignIn={cancelComputerSignIn}
+        onSetHumanControl={setComputerHumanControl}
         onSetMode={setComputerMode}
         onStart={startComputer}
         onStop={stopComputer}

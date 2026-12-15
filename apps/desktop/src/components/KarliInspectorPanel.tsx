@@ -1,6 +1,8 @@
 import * as React from "react";
 import type {
   Artifact,
+  Avatar,
+  AvatarState,
   DetectedAgent,
   ModelRoutingSettings,
   SandboxTier,
@@ -15,20 +17,29 @@ import type {
   KarliMemoryFileInfo,
   KarliSkillInfo,
 } from "../hooks/useDaemonConnection.js";
+import { KarliAvatar } from "./KarliAvatar.js";
+import { DEFAULT_KARLI_AVATAR } from "./defaultAvatar.js";
 import {
   ArtifactGlassIcon,
   BackGlassIcon,
+  BoltBadgeGlassIcon,
   BrandGlassIcon,
   ChangelogGlassIcon,
   CheckGlassIcon,
   CloseGlassIcon,
   ConsoleGlassIcon,
+  FingerprintGlassIcon,
+  HeartFilledGlassIcon,
+  ListBulletsGlassIcon,
   PlusGlassIcon,
   PrimaryTierGlassIcon,
+  ProfileGlassIcon,
+  RenameGlassIcon,
   ResetGlassIcon,
   SaveGlassIcon,
   ScheduleGlassIcon,
   SettingsGlassIcon,
+  ShieldCheckGlassIcon,
   TrashGlassIcon,
 } from "./GlassIcons.js";
 
@@ -44,11 +55,18 @@ export interface KarliInspectorPanelProps {
   skills: KarliSkillInfo[];
   memoryFiles: KarliMemoryFileInfo[];
   activeThread?: Thread;
+  avatar?: Avatar | null;
+  avatarState?: AvatarState;
+  activityLabel?: string;
+  daemonUrl?: string;
+  characterName?: string;
+  onPetAvatar?: () => void;
   onToggleSchedule: (scheduleId: string, enabled: boolean) => Promise<void>;
   onOpenArtifact: (artifact: Artifact) => void;
   onOpenComputerModal: () => void;
   onOpenSchedulesPage: () => void;
   onOpenSettings: () => void;
+  onOpenCharacterSettings?: () => void;
   onRefreshMemory: () => Promise<void>;
   onSaveMemoryFile: (
     file: KarliMemoryFileInfo["file"],
@@ -69,10 +87,68 @@ export interface KarliInspectorPanelProps {
 
 type InspectorTab = "activity" | "memory" | "library" | "skills";
 
+const DRIVER_LABELS: Record<string, string> = {
+  "claude-code": "Claude Code",
+  "gemini-cli": "Gemini CLI",
+  "codex-cli": "Codex CLI",
+  "antigravity-acp": "Antigravity",
+  opencode: "OpenCode",
+  ollama: "Ollama",
+  "local-preview": "Local Preview",
+};
+
+function formatDriverLabel(driver: string, detectedAgents: DetectedAgent[]): string {
+  const known = DRIVER_LABELS[driver];
+  if (known) return known;
+  const matched = detectedAgents.find((a) => a.driver === driver);
+  if (matched?.label) return matched.label;
+  return driver
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatModelLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "Default model";
+  const normalized = trimmed.replace(/(?<=\b\d)-(?=\d\b)/g, ".");
+  const parts = normalized.split(/[-_/]+/).filter(Boolean);
+  const formatted: string[] = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const token = parts[i]!;
+    const lower = token.toLowerCase();
+    if (lower === "gpt" && parts[i + 1] && /^\d/.test(parts[i + 1]!)) {
+      formatted.push(`GPT-${parts[i + 1]}`);
+      i += 1;
+      continue;
+    }
+    if (lower === "gpt" || lower === "cli" || lower === "acp" || lower === "ai") {
+      formatted.push(token.toUpperCase());
+    } else if (/^o\d/.test(lower)) {
+      formatted.push(lower);
+    } else if (/^\d/.test(token)) {
+      formatted.push(token);
+    } else {
+      formatted.push(token.charAt(0).toUpperCase() + token.slice(1));
+    }
+  }
+  return formatted.join(" ");
+}
+
+function formatShortCardDate(iso: string | null | undefined): string {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) return "—";
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const dd = String(date.getDate()).padStart(2, "0");
+  const yy = String(date.getFullYear()).slice(-2);
+  return `${mm}.${dd}.${yy}`;
+}
+
 /**
  * Right-hand Karli Inspector Panel opened by clicking the center top Karli bubble.
- * Surfaces Routines & Computer, Muse-style Soul & Memory (SOUL.md / USER.md / MEMORY.md / Daily + Compaction),
- * Library Assets (Artifacts), and Self-Improving Skills.
+ * Surfaces Identity (SOUL & MEMORY editorial cards), Routines & Computer,
+ * Self-Improving Skills, and Library Assets.
  */
 export function KarliInspectorPanel({
   hostName,
@@ -86,11 +162,18 @@ export function KarliInspectorPanel({
   skills,
   memoryFiles,
   activeThread,
+  avatar = null,
+  avatarState = "idle",
+  activityLabel,
+  daemonUrl = "",
+  characterName = "Karli",
+  onPetAvatar,
   onToggleSchedule,
   onOpenArtifact,
   onOpenComputerModal,
   onOpenSchedulesPage,
   onOpenSettings,
+  onOpenCharacterSettings,
   onRefreshMemory,
   onSaveMemoryFile,
   onCompactThread,
@@ -100,9 +183,11 @@ export function KarliInspectorPanel({
   onAskCreateSkill,
   onClose,
 }: KarliInspectorPanelProps): React.ReactElement {
-  const [tab, setTab] = React.useState<InspectorTab>("activity");
+  const [tab, setTab] = React.useState<InspectorTab>("memory");
 
-  // Memory tab state
+  // Memory tab state (null = Muse SOUL/MEMORY editorial card grid, non-null = inline editor)
+  const [editingMemoryFile, setEditingMemoryFile] =
+    React.useState<KarliMemoryFileInfo["file"] | null>(null);
   const [selectedMemoryFile, setSelectedMemoryFile] =
     React.useState<KarliMemoryFileInfo["file"]>("SOUL.md");
   const [memoryDraft, setMemoryDraft] = React.useState("");
@@ -181,11 +266,42 @@ export function KarliInspectorPanel({
     }
   };
 
+  const soulEntry = React.useMemo(
+    () => memoryFiles.find((f) => f.file === "SOUL.md"),
+    [memoryFiles],
+  );
+  const memoryEntry = React.useMemo(
+    () => memoryFiles.find((f) => f.file === "MEMORY.md"),
+    [memoryFiles],
+  );
+
+  const openMemoryEditor = (file: KarliMemoryFileInfo["file"]) => {
+    setSelectedMemoryFile(file);
+    setEditingMemoryFile(file);
+  };
+
+  const handleEditIdentity = () => {
+    if (onOpenCharacterSettings) {
+      onOpenCharacterSettings();
+    } else {
+      onOpenSettings();
+    }
+  };
+
+  const inspectorTabs = [
+    { id: "activity" as const, label: "Activity & Computer", icon: <ListBulletsGlassIcon size={16} /> },
+    { id: "skills" as const, label: "Skills & Guardrails", icon: <ShieldCheckGlassIcon size={16} /> },
+    { id: "memory" as const, label: "Identity, Soul & Memory", icon: <FingerprintGlassIcon size={17} /> },
+    { id: "library" as const, label: "Library Assets", icon: <ArtifactGlassIcon size={16} /> },
+  ];
+  const activeTabIndex = inspectorTabs.findIndex((item) => item.id === tab);
+
   return (
     <aside className="karli-inspector-panel" aria-label="Karli Inspector">
       <div className="karli-inspector-top">
         <Button
           aria-label="Open Settings"
+          title="Settings"
           className="karli-glass-icon-btn"
           onClick={onOpenSettings}
         >
@@ -194,6 +310,7 @@ export function KarliInspectorPanel({
 
         <Button
           aria-label="Close Karli panel"
+          title="Close"
           className="karli-glass-icon-btn"
           onClick={onClose}
         >
@@ -202,35 +319,80 @@ export function KarliInspectorPanel({
       </div>
 
       <div className="karli-inspector-hero">
-        <div className="karli-inspector-avatar" data-slot="karli-mascot">
-          <BrandGlassIcon size={34} />
+        <div className="karli-inspector-avatar-wrap">
+          <button
+            type="button"
+            className="karli-inspector-avatar"
+            data-slot="karli-mascot"
+            aria-label={`Say hello to ${characterName}`}
+            title={`Say hello to ${characterName}`}
+            onClick={onPetAvatar}
+          >
+            <KarliAvatar
+              avatar={avatar ?? DEFAULT_KARLI_AVATAR}
+              state={avatarState}
+              daemonUrl={daemonUrl}
+              size={108}
+              fallback={<BrandGlassIcon size={42} />}
+            />
+          </button>
+          <button
+            type="button"
+            className="karli-inspector-avatar-edit"
+            aria-label={`Edit ${characterName}`}
+            title={`Edit ${characterName}`}
+            onClick={handleEditIdentity}
+          >
+            <RenameGlassIcon size={13} />
+          </button>
         </div>
-        <h2 className="karli-inspector-name">Karli</h2>
+
+        <h2 className="karli-inspector-name">{characterName}</h2>
+
+        <div
+          className="karli-inspector-status"
+          data-connected={isConnected ? "true" : "false"}
+        >
+          <span className="karli-inspector-status-badge" aria-hidden="true">
+            <BoltBadgeGlassIcon size={9} />
+          </span>
+          <span>
+            {!isConnected
+              ? "Reconnecting…"
+              : activityLabel
+                ? activityLabel
+                : "Connected"}
+          </span>
+        </div>
 
         <div className="karli-inspector-tabs" role="tablist" aria-label="Karli sections">
-          {(
-            [
-              { id: "activity", label: "Activity" },
-              { id: "memory", label: "Memory" },
-              { id: "skills", label: "Skills" },
-              { id: "library", label: "Library" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              className="karli-inspector-tab"
-              data-active={tab === item.id ? "true" : "false"}
-              onClick={() => {
-                setTab(item.id);
-                setEditingSkill(null);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+          {inspectorTabs.map((item, idx) => {
+            const isActive = tab === item.id;
+            const showDivider =
+              idx < inspectorTabs.length - 1 &&
+              idx !== activeTabIndex &&
+              idx + 1 !== activeTabIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                title={item.label}
+                aria-label={item.label}
+                aria-selected={isActive}
+                className="karli-inspector-tab"
+                data-active={isActive ? "true" : "false"}
+                data-divider={showDivider ? "true" : "false"}
+                onClick={() => {
+                  setTab(item.id);
+                  setEditingSkill(null);
+                  setEditingMemoryFile(null);
+                }}
+              >
+                {item.icon}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -324,7 +486,7 @@ export function KarliInspectorPanel({
                     className="karli-agent-chip"
                     data-ready={agent.authenticated ? "true" : "false"}
                   >
-                    {agent.authenticated ? <CheckGlassIcon size={12} /> : null}
+                    {agent.authenticated ? <CheckGlassIcon size={11} /> : null}
                     <span>{agent.label}</span>
                   </span>
                 ))}
@@ -347,13 +509,13 @@ export function KarliInspectorPanel({
                 className="karli-inspector-card karli-inspector-card-btn"
                 onClick={onOpenSettings}
               >
-                <PrimaryTierGlassIcon size={16} />
+                <PrimaryTierGlassIcon size={15} />
                 <div className="karli-inspector-card-copy">
-                  <strong>{modelSettings.primary.model}</strong>
+                  <strong>{formatModelLabel(modelSettings.primary.model)}</strong>
                   <span>
-                    Default: {modelSettings.primary.driver}
+                    {formatDriverLabel(modelSettings.primary.driver, detectedAgents)}
                     {modelSettings.secondary
-                      ? ` → ${modelSettings.secondary.model}`
+                      ? ` → ${formatModelLabel(modelSettings.secondary.model)}`
                       : ""}
                   </span>
                 </div>
@@ -363,88 +525,172 @@ export function KarliInspectorPanel({
         ) : null}
 
         {tab === "memory" ? (
-          <div className="karli-inspector-section">
-            <div className="karli-inspector-section-head">
-              <span>Soul &amp; Memory</span>
-              {memorySavedBadge ? (
-                <span className="karli-inspector-saved-tag">Saved</span>
+          editingMemoryFile ? (
+            <div className="karli-inspector-section">
+              <div className="karli-inspector-section-head">
+                <button
+                  type="button"
+                  className="karli-inspector-link-btn"
+                  onClick={() => setEditingMemoryFile(null)}
+                >
+                  <BackGlassIcon size={12} />
+                  <span>Soul &amp; Memory</span>
+                </button>
+                {memorySavedBadge ? (
+                  <span className="karli-inspector-saved-tag">Saved</span>
+                ) : null}
+              </div>
+
+              <div className="karli-memory-pill-bar" role="tablist" aria-label="Memory files">
+                {(
+                  [
+                    { id: "SOUL.md", label: "Soul" },
+                    { id: "USER.md", label: "User" },
+                    { id: "MEMORY.md", label: "Memory" },
+                    { id: "daily", label: "Daily" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedMemoryFile === item.id}
+                    className="karli-memory-pill"
+                    data-active={selectedMemoryFile === item.id ? "true" : "false"}
+                    onClick={() => {
+                      setSelectedMemoryFile(item.id);
+                      setEditingMemoryFile(item.id);
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <p className="karli-memory-helper-desc">
+                {activeMemoryEntry?.description ??
+                  "Injected automatically into every conversation so Karli remembers you."}
+              </p>
+
+              <textarea
+                aria-label={`Edit ${selectedMemoryFile}`}
+                className="karli-memory-editor"
+                value={memoryDraft}
+                onChange={(e) => setMemoryDraft(e.target.value)}
+                rows={10}
+                placeholder={`Write notes for ${selectedMemoryFile}…`}
+              />
+
+              <div className="karli-memory-actions">
+                <span className="karli-memory-file-key">
+                  {activeMemoryEntry?.key ?? selectedMemoryFile}
+                </span>
+                <Button
+                  className="karli-glass-primary-btn karli-glass-pill"
+                  disabled={!memoryDirty || memorySaving}
+                  onClick={() => handleSaveMemory().catch(() => undefined)}
+                >
+                  <SaveGlassIcon size={13} />
+                  <span>{memorySaving ? "Saving…" : "Save"}</span>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="karli-inspector-identity-view">
+              <div className="karli-inspector-profile-card">
+                <div className="karli-inspector-profile-name">{characterName}</div>
+                <button
+                  type="button"
+                  className="karli-muse-pill-btn"
+                  onClick={handleEditIdentity}
+                >
+                  <RenameGlassIcon size={14} />
+                  <span>Edit</span>
+                </button>
+              </div>
+
+              <div className="karli-muse-card-grid">
+                <button
+                  type="button"
+                  className="karli-muse-editorial-card karli-muse-card-soul"
+                  onClick={() => openMemoryEditor("SOUL.md")}
+                >
+                  <div className="karli-muse-card-head">
+                    <span className="karli-muse-card-title">SOUL</span>
+                    <span className="karli-muse-card-sub">ACCESS WITH CARE</span>
+                  </div>
+                  <div className="karli-muse-card-foot">
+                    <span className="karli-muse-card-date">
+                      {formatShortCardDate(soulEntry?.updatedAt)}
+                    </span>
+                    <span className="karli-muse-card-heart" aria-hidden="true">
+                      <HeartFilledGlassIcon size={14} />
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="karli-muse-editorial-card karli-muse-card-memory"
+                  onClick={() => openMemoryEditor("MEMORY.md")}
+                >
+                  <div className="karli-muse-card-head">
+                    <span className="karli-muse-card-title">MEMORY</span>
+                    <span className="karli-muse-card-sub">ACCESS WITH CARE</span>
+                  </div>
+                  <div className="karli-muse-card-foot">
+                    <span className="karli-muse-card-date">
+                      {formatShortCardDate(memoryEntry?.updatedAt)}
+                    </span>
+                    <span className="karli-muse-card-heart" aria-hidden="true">
+                      <HeartFilledGlassIcon size={14} />
+                    </span>
+                  </div>
+                </button>
+              </div>
+
+              <div className="karli-muse-quick-links">
+                <button
+                  type="button"
+                  className="karli-muse-pill-btn karli-muse-pill-btn-sm"
+                  onClick={() => openMemoryEditor("USER.md")}
+                >
+                  <ProfileGlassIcon size={14} />
+                  <span>User</span>
+                </button>
+                <button
+                  type="button"
+                  className="karli-muse-pill-btn karli-muse-pill-btn-sm"
+                  onClick={() => openMemoryEditor("daily")}
+                >
+                  <ChangelogGlassIcon size={14} />
+                  <span>Daily log</span>
+                </button>
+              </div>
+
+              {activeThread ? (
+                <div className="karli-compaction-card">
+                  <div className="karli-inspector-section-head">
+                    <span>Chat Context Summary</span>
+                    <button
+                      type="button"
+                      className="karli-inspector-link-btn"
+                      disabled={compacting}
+                      onClick={() => handleCompactNow().catch(() => undefined)}
+                    >
+                      <ResetGlassIcon size={12} />
+                      <span>{compacting ? "Compacting…" : "Compact now"}</span>
+                    </button>
+                  </div>
+                  <p className="karli-compaction-preview">
+                    {activeThread.summary && activeThread.summary.trim().length > 0
+                      ? activeThread.summary
+                      : "Older turns in long chats automatically compact here so you can use Main Chat endlessly without overflowing context."}
+                  </p>
+                </div>
               ) : null}
             </div>
-
-            <div className="karli-memory-pill-bar" role="tablist" aria-label="Memory files">
-              {(
-                [
-                  { id: "SOUL.md", label: "Soul" },
-                  { id: "USER.md", label: "User" },
-                  { id: "MEMORY.md", label: "Memory" },
-                  { id: "daily", label: "Daily" },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedMemoryFile === item.id}
-                  className="karli-memory-pill"
-                  data-active={selectedMemoryFile === item.id ? "true" : "false"}
-                  onClick={() => setSelectedMemoryFile(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            <p className="karli-memory-helper-desc">
-              {activeMemoryEntry?.description ??
-                "Injected automatically into every conversation so Karli remembers you."}
-            </p>
-
-            <textarea
-              aria-label={`Edit ${selectedMemoryFile}`}
-              className="karli-memory-editor"
-              value={memoryDraft}
-              onChange={(e) => setMemoryDraft(e.target.value)}
-              rows={10}
-              placeholder={`Write notes for ${selectedMemoryFile}…`}
-            />
-
-            <div className="karli-memory-actions">
-              <span className="karli-memory-file-key">
-                {activeMemoryEntry?.key ?? selectedMemoryFile}
-              </span>
-              <Button
-                className="karli-glass-primary-btn karli-glass-pill"
-                disabled={!memoryDirty || memorySaving}
-                onClick={() => handleSaveMemory().catch(() => undefined)}
-              >
-                <SaveGlassIcon size={13} />
-                <span>{memorySaving ? "Saving…" : "Save"}</span>
-              </Button>
-            </div>
-
-            {/* Active Chat Rolling Compaction Status */}
-            {activeThread ? (
-              <div className="karli-compaction-card">
-                <div className="karli-inspector-section-head">
-                  <span>Chat Context Summary</span>
-                  <button
-                    type="button"
-                    className="karli-inspector-link-btn"
-                    disabled={compacting}
-                    onClick={() => handleCompactNow().catch(() => undefined)}
-                  >
-                    <ResetGlassIcon size={12} />
-                    <span>{compacting ? "Compacting…" : "Compact now"}</span>
-                  </button>
-                </div>
-                <p className="karli-compaction-preview">
-                  {activeThread.summary && activeThread.summary.trim().length > 0
-                    ? activeThread.summary
-                    : "Older turns in long chats automatically compact here so you can use Main Chat endlessly without overflowing context."}
-                </p>
-              </div>
-            ) : null}
-          </div>
+          )
         ) : null}
 
         {tab === "library" ? (

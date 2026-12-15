@@ -63,13 +63,11 @@ export interface ConnectAppsModalProps {
   onTrySkillInChat?: (prompt: string) => void;
 }
 
-const QUICK_COMPOSIO_APPS: Array<{ slug: string; name: string; toolkit: string; category: string }> = [
-  { slug: "gmail", name: "Gmail", toolkit: "gmail", category: "communication" },
-  { slug: "googlecalendar", name: "Google Calendar", toolkit: "googlecalendar", category: "productivity" },
-  { slug: "hubspot", name: "HubSpot", toolkit: "hubspot", category: "automation" },
-  { slug: "jira", name: "Jira", toolkit: "jira", category: "developer-tools" },
-  { slug: "airtable", name: "Airtable", toolkit: "airtable", category: "productivity" },
-];
+/**
+ * Infrastructure connectors baked into Karli by default — kept active under the hood
+ * and never shown in the user-facing Plugins catalog or Connected list.
+ */
+export const BUILT_IN_PLUGIN_SLUGS = new Set(["composio", "agent-desktop"]);
 
 const CATEGORIES: Array<{ id: string; label: string }> = [
   { id: "all", label: "All" },
@@ -129,8 +127,6 @@ export function ConnectAppsModal({
   onOpenChange,
   plugins,
   catalog,
-  composioReady = false,
-  composioManagedByEnv = false,
   onSavePlugin,
   onConnectViaComposio,
   onTogglePlugin,
@@ -144,11 +140,6 @@ export function ConnectAppsModal({
   const [customMode, setCustomMode] = React.useState(false);
   const [configDrawerOpen, setConfigDrawerOpen] = React.useState(false);
   const [expandedSkillId, setExpandedSkillId] = React.useState<string | null>(null);
-
-  // Quick Composio app connection & key state
-  const [composioAppInput, setComposioAppInput] = React.useState("");
-  const [composioKeyOpen, setComposioKeyOpen] = React.useState(false);
-  const [composioKeyInput, setComposioKeyInput] = React.useState("");
   const [connectingSlug, setConnectingSlug] = React.useState<string | null>(null);
 
   // Connector detail config form state
@@ -183,20 +174,7 @@ export function ConnectAppsModal({
   }, [plugins]);
 
   const connectedPlugins = React.useMemo(
-    () => plugins.filter((p) => p.enabled),
-    [plugins],
-  );
-
-  const composioGateway = installedBySlug.get("composio");
-  const composioAppsConnected = React.useMemo(
-    () =>
-      plugins.filter(
-        (p) =>
-          p.slug !== "composio" &&
-          p.enabled &&
-          typeof p.url === "string" &&
-          p.url.includes("mcp.composio.dev"),
-      ),
+    () => plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)),
     [plugins],
   );
 
@@ -218,49 +196,6 @@ export function ConnectAppsModal({
     }
   };
 
-  const handleAddAnyComposioApp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = composioAppInput.trim();
-    if (!clean) return;
-    const slug = clean.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
-    if (!slug) return;
-    await handleQuickComposioConnect({
-      slug,
-      name: clean,
-      toolkit: slug,
-      category: "automation",
-    });
-    setComposioAppInput("");
-  };
-
-  const handleSaveComposioKey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!composioKeyInput.trim()) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await onSavePlugin({
-        slug: "composio",
-        name: "Composio",
-        description:
-          "Default OAuth & MCP gateway for connecting Gmail, Calendar, Slack, Linear, Notion, GitHub, and 500+ SaaS apps.",
-        category: "automation",
-        transport: "http",
-        enabled: true,
-        url: composioGateway?.url ?? "https://mcp.composio.dev/composio/server",
-        headers: { "x-api-key": "{{SECRET:COMPOSIO_API_KEY}}" },
-        secretName: "COMPOSIO_API_KEY",
-        secretValue: composioKeyInput.trim(),
-      });
-      setComposioKeyInput("");
-      setComposioKeyOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save Composio API key");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const openDetail = (item: PluginCatalogItem, openConfig = false) => {
     const existing = installedBySlug.get(item.slug);
     setSelectedItem(item);
@@ -275,6 +210,7 @@ export function ConnectAppsModal({
   const filteredCatalog = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     return catalog.filter((item) => {
+      if (BUILT_IN_PLUGIN_SLUGS.has(item.slug)) return false;
       if (onlyConnected && !installedBySlug.get(item.slug)?.enabled) return false;
       if (category !== "all" && item.category !== category) return false;
       if (!q) return true;
@@ -478,8 +414,6 @@ export function ConnectAppsModal({
             <strong>{item.name}</strong>
             {viaComposio ? (
               <span className="karli-connect-skill-count">via Composio</span>
-            ) : item.slug === "composio" && isConnected ? (
-              <span className="karli-connect-skill-count">Default gateway</span>
             ) : (item.skills?.length ?? 0) > 0 ? (
               <span className="karli-connect-skill-count">
                 {item.skills!.length} skills
@@ -747,89 +681,38 @@ export function ConnectAppsModal({
               </form>
             ) : null}
 
-            {/* Apps Section (or Connected via Composio list when inspecting Composio) */}
-            {selectedItem.slug === "composio" ? (
-              <section className="karli-plugin-section">
-                <div className="karli-plugin-section-label">
-                  <span>Connected apps via Composio</span>
-                  <span className="karli-plugin-section-count">
-                    {composioAppsConnected.length}
+            <section className="karli-plugin-section">
+              <div className="karli-plugin-section-label">
+                <span>Apps</span>
+                <span className="karli-plugin-section-count">1</span>
+              </div>
+              <div className="karli-plugin-list-box">
+                <button
+                  type="button"
+                  className="karli-plugin-list-row karli-plugin-list-row-clickable"
+                  onClick={() => setConfigDrawerOpen((prev) => !prev)}
+                >
+                  <span className="karli-plugin-list-icon">
+                    <PluginsGlassIcon size={16} />
                   </span>
-                </div>
-                <div className="karli-plugin-list-box">
-                  {composioAppsConnected.length === 0 ? (
-                    <div className="karli-plugin-list-row">
-                      <span className="karli-plugin-list-icon">
-                        <PluginsGlassIcon size={16} />
-                      </span>
-                      <span className="karli-plugin-list-copy">
-                        <span className="karli-plugin-list-title">
-                          No individual apps added yet
-                        </span>
-                        <span className="karli-plugin-list-sub">
-                          Connect any app below or pick from the catalog in 1 click.
-                        </span>
-                      </span>
-                    </div>
-                  ) : (
-                    composioAppsConnected.map((app) => (
-                      <div key={app.id} className="karli-plugin-list-row">
-                        <span className="karli-plugin-list-icon">
-                          <CheckGlassIcon size={15} />
-                        </span>
-                        <span className="karli-plugin-list-copy">
-                          <span className="karli-plugin-list-title">{app.name}</span>
-                          <span className="karli-plugin-list-sub">
-                            {app.url ?? "Connected via Composio"}
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${app.name}`}
-                          className="karli-connect-nav-icon-btn"
-                          onClick={() => onDeletePlugin(app.id).catch(() => undefined)}
-                        >
-                          <TrashGlassIcon size={14} />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
-            ) : (
-              <section className="karli-plugin-section">
-                <div className="karli-plugin-section-label">
-                  <span>Apps</span>
-                  <span className="karli-plugin-section-count">1</span>
-                </div>
-                <div className="karli-plugin-list-box">
-                  <button
-                    type="button"
-                    className="karli-plugin-list-row karli-plugin-list-row-clickable"
-                    onClick={() => setConfigDrawerOpen((prev) => !prev)}
-                  >
-                    <span className="karli-plugin-list-icon">
-                      <PluginsGlassIcon size={16} />
+                  <span className="karli-plugin-list-copy">
+                    <span className="karli-plugin-list-title">{selectedItem.slug}</span>
+                    <span className="karli-plugin-list-sub">
+                      {selectedInstalled?.enabled
+                        ? selectedInstalled.url?.includes("mcp.composio.dev")
+                          ? "Connected via Composio"
+                          : "Connector · Connected"
+                        : selectedItem.composioToolkit
+                          ? "1-click via Composio or direct MCP"
+                          : "Connector"}
                     </span>
-                    <span className="karli-plugin-list-copy">
-                      <span className="karli-plugin-list-title">{selectedItem.slug}</span>
-                      <span className="karli-plugin-list-sub">
-                        {selectedInstalled?.enabled
-                          ? selectedInstalled.url?.includes("mcp.composio.dev")
-                            ? "Connected via Composio"
-                            : "Connector · Connected"
-                          : selectedItem.composioToolkit
-                            ? "1-click via Composio or direct MCP"
-                            : "Connector"}
-                      </span>
-                    </span>
-                    {selectedInstalled?.enabled ? (
-                      <span className="karli-plugin-connected-dot" title="Connected" />
-                    ) : null}
-                  </button>
-                </div>
-              </section>
-            )}
+                  </span>
+                  {selectedInstalled?.enabled ? (
+                    <span className="karli-plugin-connected-dot" title="Connected" />
+                  ) : null}
+                </button>
+              </div>
+            </section>
 
             {/* Skills N Section */}
             <section className="karli-plugin-section">
@@ -1038,135 +921,7 @@ export function ConnectAppsModal({
           </div>
         ) : (
           <div className="karli-connect-body">
-            {/* Composio Hub Card — hidden automatically when COMPOSIO_API_KEY is already configured via .env */}
-            {!composioManagedByEnv ? (
-              <div className="karli-composio-hub-card">
-                <div className="karli-composio-hub-top">
-                  <div className="karli-composio-hub-identity">
-                    <span
-                      className="karli-app-logo-tile karli-app-logo-tile-md"
-                      style={{ background: "var(--karli-brand)", color: "#ffffff" }}
-                    >
-                      <PrimaryTierGlassIcon size={20} />
-                    </span>
-                    <div className="karli-composio-hub-copy">
-                      <div className="karli-composio-hub-title-row">
-                        <strong>Composio</strong>
-                        <span
-                          className="karli-composio-status-pill"
-                          data-connected={composioGateway?.enabled ? "true" : "false"}
-                        >
-                          <span className="karli-composio-status-dot" aria-hidden="true" />
-                          {composioGateway?.enabled ? "Connected by default" : "Paused"}
-                        </span>
-                        {composioReady ? (
-                          <span className="karli-composio-key-pill">
-                            <ShieldCheckGlassIcon size={12} />
-                            API key saved
-                          </span>
-                        ) : null}
-                      </div>
-                      <span>
-                        Connect any SaaS plugin below in 1 click through Composio — or type any
-                        of 500+ apps (Gmail, Jira, HubSpot, Airtable, Salesforce…).
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="karli-composio-hub-actions">
-                    <button
-                      type="button"
-                      className="karli-plugin-configure-pill"
-                      onClick={() => setComposioKeyOpen((prev) => !prev)}
-                    >
-                      <SlidersGlassIcon size={13} />
-                      <span>{composioReady ? "Update Key" : "Set API Key"}</span>
-                    </button>
-                    {composioGateway ? (
-                      <Switch
-                        aria-label="Toggle Composio gateway"
-                        checked={composioGateway.enabled}
-                        onCheckedChange={(checked) => {
-                          onTogglePlugin(composioGateway.id, checked).catch(() => undefined);
-                        }}
-                        className="karli-switch"
-                      >
-                        <SwitchThumb className="karli-switch-thumb" />
-                      </Switch>
-                    ) : null}
-                  </div>
-                </div>
-
-                {composioKeyOpen ? (
-                  <form className="karli-composio-key-form" onSubmit={handleSaveComposioKey}>
-                    <Input
-                      aria-label="Composio API Key"
-                      type="password"
-                      value={composioKeyInput}
-                      onChange={(e) => setComposioKeyInput(e.target.value)}
-                      placeholder="Paste your Composio API key (ak_...) — encrypted in Keychain"
-                      className="karli-input"
-                      autoFocus
-                    />
-                    <Button
-                      type="submit"
-                      disabled={submitting || !composioKeyInput.trim()}
-                      className="karli-glass-primary-btn karli-glass-pill"
-                    >
-                      {submitting ? "Saving…" : "Save Key"}
-                    </Button>
-                  </form>
-                ) : null}
-
-                <form className="karli-composio-quick-bar" onSubmit={handleAddAnyComposioApp}>
-                  <Input
-                    aria-label="Connect any Composio app"
-                    value={composioAppInput}
-                    onChange={(e) => setComposioAppInput(e.target.value)}
-                    placeholder="Add any app via Composio (e.g. Gmail, HubSpot, Jira, Airtable)…"
-                    className="karli-input"
-                  />
-                  <Button
-                    type="submit"
-                    disabled={!composioAppInput.trim() || Boolean(connectingSlug)}
-                    className="karli-glass-primary-btn karli-glass-pill"
-                  >
-                    <PlusGlassIcon size={14} />
-                    <span>Add via Composio</span>
-                  </Button>
-                </form>
-
-                <div className="karli-composio-quick-chips">
-                  {QUICK_COMPOSIO_APPS.map((app) => {
-                    const alreadyConnected = Boolean(installedBySlug.get(app.slug)?.enabled);
-                    const busy = connectingSlug === app.slug;
-                    return (
-                      <button
-                        key={app.slug}
-                        type="button"
-                        disabled={alreadyConnected || busy}
-                        className="karli-composio-quick-chip"
-                        data-connected={alreadyConnected ? "true" : "false"}
-                        onClick={() => handleQuickComposioConnect(app).catch(() => undefined)}
-                      >
-                        {alreadyConnected ? (
-                          <CheckGlassIcon size={12} />
-                        ) : (
-                          <PlusGlassIcon size={12} />
-                        )}
-                        <span>{busy ? "Adding…" : app.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {error ? (
-                  <div className="karli-notice" data-level="error">
-                    {error}
-                  </div>
-                ) : null}
-              </div>
-            ) : error ? (
+            {error ? (
               <div className="karli-notice" data-level="error">
                 {error}
               </div>
@@ -1215,8 +970,37 @@ export function ConnectAppsModal({
             {filteredCatalog.length === 0 ? (
               <div className="karli-gallery-empty">
                 <PluginsGlassIcon size={26} />
-                <h3>No matching connectors</h3>
-                <p>Try a different search or add any custom MCP server above.</p>
+                <h3>{onlyConnected ? "No apps connected yet" : "No matching connectors"}</h3>
+                <p>
+                  {onlyConnected
+                    ? "Connect any app from the directory to give Karli access to your tools."
+                    : "Connect it directly through Composio MCP or add a custom MCP server."}
+                </p>
+                {!onlyConnected && query.trim() ? (
+                  <Button
+                    className="karli-glass-primary-btn karli-glass-pill"
+                    disabled={Boolean(connectingSlug)}
+                    onClick={() => {
+                      const clean = query.trim();
+                      const slug = clean
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_-]+/g, "-")
+                        .replace(/^-+|-+$/g, "");
+                      if (!slug) return;
+                      handleQuickComposioConnect({
+                        slug,
+                        name: clean,
+                        toolkit: slug,
+                        category: "automation",
+                      })
+                        .then(() => setQuery(""))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    <PlusGlassIcon size={14} />
+                    <span>Connect &ldquo;{query.trim()}&rdquo;</span>
+                  </Button>
+                ) : null}
               </div>
             ) : (
               <div className="karli-connect-sections">
@@ -1236,7 +1020,7 @@ export function ConnectAppsModal({
                   <section className="karli-connect-section">
                     <div className="karli-connect-section-head">
                       <strong>This Mac</strong>
-                      <span>Powered by Vercel agent-desktop</span>
+                      <span>Built-in macOS access</span>
                     </div>
                     <div className="karli-connect-grid">
                       {macItems.map(renderAppRow)}

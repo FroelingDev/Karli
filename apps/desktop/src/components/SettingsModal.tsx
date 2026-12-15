@@ -592,6 +592,14 @@ export function SettingsModal({
     React.useState<SecretCategory>("password");
   const [savingSecret, setSavingSecret] = React.useState(false);
   const [copiedSecretId, setCopiedSecretId] = React.useState<string | null>(null);
+  const [bgService, setBgService] = React.useState<{
+    launchAgentSupported: boolean;
+    launchAgentInstalled: boolean;
+    keepRunningInBackground: boolean;
+    daemonRunning: boolean;
+    daemonPid: number | null;
+  } | null>(null);
+  const [bgBusy, setBgBusy] = React.useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -599,6 +607,10 @@ export function SettingsModal({
       setSection(initialSection);
       setSearchQuery("");
       setSavedNotice(false);
+      window.karliDesktop
+        ?.getBackgroundServiceStatus?.()
+        .then((status) => setBgService(status))
+        .catch(() => undefined);
     }
   }, [open, initialSection]);
 
@@ -858,6 +870,69 @@ export function SettingsModal({
 
             {section === "general" ? (
               <>
+                {bgService ? (
+                  <div className="karli-t3-section">
+                    <h3 className="karli-t3-section-heading">Background &amp; Persistence</h3>
+                    <div className="karli-t3-card">
+                      <div className="karli-t3-row">
+                        <div className="karli-t3-row-copy">
+                          <strong>Keep running when app quits</strong>
+                          <span>
+                            Leave Karli&apos;s background daemon active so scheduled routines
+                            keep executing even after quitting the window
+                            {bgService.daemonRunning && bgService.daemonPid
+                              ? ` (running · PID ${bgService.daemonPid})`
+                              : ""}
+                            .
+                          </span>
+                        </div>
+                        <Switch
+                          aria-label="Keep running when app quits"
+                          disabled={bgBusy}
+                          checked={bgService.keepRunningInBackground}
+                          onCheckedChange={(checked) => {
+                            setBgBusy(true);
+                            window.karliDesktop
+                              ?.setKeepRunningInBackground?.(checked)
+                              .then((next) => setBgService(next))
+                              .finally(() => setBgBusy(false));
+                          }}
+                          className="karli-switch"
+                        >
+                          <SwitchThumb className="karli-switch-thumb" />
+                        </Switch>
+                      </div>
+
+                      {bgService.launchAgentSupported ? (
+                        <div className="karli-t3-row">
+                          <div className="karli-t3-row-copy">
+                            <strong>Start daemon at login (macOS LaunchAgent)</strong>
+                            <span>
+                              Install <code>com.karli.daemon</code> so Karli starts
+                              automatically after reboot and keeps schedules alive continuously.
+                            </span>
+                          </div>
+                          <Switch
+                            aria-label="Start daemon at login"
+                            disabled={bgBusy}
+                            checked={bgService.launchAgentInstalled}
+                            onCheckedChange={(checked) => {
+                              setBgBusy(true);
+                              window.karliDesktop
+                                ?.setLaunchAgentEnabled?.(checked)
+                                .then((next) => setBgService(next))
+                                .finally(() => setBgBusy(false));
+                            }}
+                            className="karli-switch"
+                          >
+                            <SwitchThumb className="karli-switch-thumb" />
+                          </Switch>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="karli-t3-section">
                   <h3 className="karli-t3-section-heading">Notifications</h3>
                   <div className="karli-t3-card">
@@ -1119,8 +1194,7 @@ export function SettingsModal({
                       <strong>Connected MCP servers</strong>
                       <span>
                         {pluginsCount} connector{pluginsCount === 1 ? "" : "s"} active
-                        (Composio, Vercel agent-desktop, Notion, Linear, GitHub, Slack &amp;
-                        custom MCPs).
+                        (Notion, Linear, GitHub, Slack, Google Workspace &amp; custom MCPs).
                       </span>
                     </div>
                     <Button

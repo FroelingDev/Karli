@@ -13,6 +13,8 @@ import {
   PreviewGlassIcon,
   ShieldCheckGlassIcon,
 } from "./GlassIcons.js";
+import { KarliAvatar } from "./KarliAvatar.js";
+import { DEFAULT_KARLI_AVATAR } from "./defaultAvatar.js";
 
 export type AuthView = "signin" | "signup" | "forgot-password" | "verify-email";
 
@@ -137,10 +139,16 @@ export function AuthScreen({ auth }: AuthScreenProps): React.ReactElement {
 
       <main className="karli-auth-stage">
         <div className="karli-auth-container">
-          {/* Calm Brand Mark */}
+          {/* Living Character Brand Mark */}
           <div className="karli-auth-brand">
-            <div className="karli-auth-brand-tile" aria-hidden="true">
-              <BrandGlassIcon size={24} />
+            <div className="karli-auth-brand-tile">
+              <KarliAvatar
+                avatar={DEFAULT_KARLI_AVATAR}
+                state="idle"
+                daemonUrl=""
+                size={84}
+                fallback={<BrandGlassIcon size={28} />}
+              />
             </div>
             <span className="karli-auth-brand-wordmark">Karli</span>
           </div>
@@ -510,8 +518,14 @@ export function AuthLoadingScreen(): React.ReactElement {
       <div className="karli-auth-titlebar" />
       <main className="karli-auth-stage">
         <div className="karli-auth-loading">
-          <div className="karli-auth-brand-tile" aria-hidden="true">
-            <BrandGlassIcon size={24} />
+          <div className="karli-auth-brand-tile">
+            <KarliAvatar
+              avatar={DEFAULT_KARLI_AVATAR}
+              state="connecting"
+              daemonUrl=""
+              size={84}
+              fallback={<BrandGlassIcon size={28} />}
+            />
           </div>
           <span className="karli-auth-loading-copy">Checking your session…</span>
         </div>

@@ -128,4 +128,113 @@ describe("@karli/daemon KarliScheduler", () => {
     expect(firedEvents.some((e) => e.kind === "schedule_fired" && e.payload.silent === false)).toBe(true);
     expect(firedEvents.some((e) => e.kind === "schedule_fired" && e.payload.silent === true)).toBe(true);
   });
+
+  it("uses model routing failover, live status, proactive MCP flag inheritance, and POST /api/schedules/tick", async () => {
+    const dir = makeTempDir();
+    const daemon = await startKarliDaemon({
+      port: 0,
+      dataDir: dir,
+      schedulerTickMs: 60_000,
+    });
+    daemons.push(daemon);
+
+    const threadsResp = await fetch(`${daemon.url}/api/threads`);
+    const { threads } = (await threadsResp.json()) as { threads: Array<{ id: string }> };
+    const threadId = threads[0]!.id;
+
+    // Register a failing primary driver and a succeeding secondary driver that sends an MCP message without explicit proactive flag
+    const capturedModels: Array<{ driver: string; model?: string }> = [];
+    daemon.orchestrator.registry.register({
+      id: "claude-code",
+      label: "Mock Failing Primary",
+      detect: async () => ({
+        driver: "claude-code",
+        label: "Mock Failing Primary",
+        authenticated: true,
+        models: ["claude-opus-5-5"],
+      }),
+      runTurn: async (ctx) => {
+        capturedModels.push({ driver: "claude-code", model: ctx.model });
+        throw new Error("Simulated primary rate limit");
+      },
+    });
+    daemon.orchestrator.registry.register({
+      id: "gemini-cli",
+      label: "Mock Secondary",
+      detect: async () => ({
+        driver: "gemini-cli",
+        label: "Mock Secondary",
+        authenticated: true,
+        models: ["gemini-4-neon"],
+      }),
+      runTurn: async (ctx) => {
+        capturedModels.push({ driver: "gemini-cli", model: ctx.model });
+        // Simulate karli_send_message MCP callback WITHOUT params.proactive — must inherit proactive=true from active scheduled run!
+        await daemon.orchestrator.handleMcpCallback({
+          action: "send_message",
+          threadId: ctx.threadId,
+          runId: ctx.runId,
+          params: { text: "Heads up — your daily inbox check found 2 urgent emails." },
+        });
+        await daemon.orchestrator.handleMcpCallback({
+          action: "no_reply",
+          threadId: ctx.threadId,
+          runId: ctx.runId,
+          params: {},
+        });
+        return { silent: true };
+      },
+    });
+
+    daemon.orchestrator.db.saveModelRoutingSettings({
+      primary: { driver: "claude-code", model: "claude-opus-5-5" },
+      secondary: { driver: "gemini-cli", model: "gemini-4-neon" },
+      tertiary: null,
+      computerUse: null,
+      autoFallback: true,
+    });
+
+    // Create a due schedule (1 minute in the past) and trigger via POST /api/schedules/tick (simulating wake-from-sleep)
+    const pastIso = new Date(Date.now() - 60_000).toISOString();
+    const dueJob = daemon.orchestrator.db.createSchedule({
+      hostId: daemon.hostId,
+      threadId,
+      name: "Morning Email Check",
+      goal: "Check urgent emails",
+      cronExpression: "0 8 * * *",
+      misfirePolicy: "run_once",
+      nextRunAt: pastIso,
+    });
+
+    const tickResp = await fetch(`${daemon.url}/api/schedules/tick`, { method: "POST" });
+    expect(tickResp.status).toBe(200);
+    const tickResult = (await tickResp.json()) as { fired: string[]; skipped: string[] };
+    expect(tickResult.fired).toContain(dueJob.id);
+
+    // Verify primary -> secondary failover happened with exact configured model names
+    expect(capturedModels).toEqual([
+      { driver: "claude-code", model: "claude-opus-5-5" },
+      { driver: "gemini-cli", model: "gemini-4-neon" },
+    ]);
+
+    const events = daemon.orchestrator.db.getEventsSince(threadId, 0);
+    // Live running status event was emitted
+    expect(
+      events.some(
+        (e) =>
+          e.kind === "tool_status" &&
+          e.payload.toolName === "schedule" &&
+          e.payload.state === "running",
+      ),
+    ).toBe(true);
+    // MCP send_message inherited proactive: true so desktop & mobile notifications fire
+    const mcpMsg = events.find(
+      (e) =>
+        e.kind === "karli_message" &&
+        e.payload.text.includes("2 urgent emails"),
+    );
+    expect(mcpMsg).toBeDefined();
+    expect(mcpMsg?.kind === "karli_message" && mcpMsg.payload.proactive).toBe(true);
+    expect(mcpMsg?.kind === "karli_message" && mcpMsg.payload.driver).toBe("gemini-cli");
+  });
 });

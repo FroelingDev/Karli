@@ -44,11 +44,24 @@ interface DaemonInfo {
   hostId: string;
 }
 
+export interface BackgroundServiceStatusInfo {
+  platform: string;
+  launchAgentSupported: boolean;
+  launchAgentInstalled: boolean;
+  keepRunningInBackground: boolean;
+  daemonRunning: boolean;
+  daemonPid: number | null;
+  plistPath: string;
+}
+
 declare global {
   interface Window {
     karliDesktop?: {
       getDaemonInfo: () => Promise<DaemonInfo | null>;
       notify?: (payload: { title?: string; body: string }) => Promise<boolean>;
+      getBackgroundServiceStatus?: () => Promise<BackgroundServiceStatusInfo>;
+      setKeepRunningInBackground?: (enabled: boolean) => Promise<BackgroundServiceStatusInfo>;
+      setLaunchAgentEnabled?: (enabled: boolean) => Promise<BackgroundServiceStatusInfo>;
       exportPdf?: (payload: { html: string; fileName: string }) => Promise<
         { status: "saved"; path: string } | { status: "canceled" } | { status: "error"; message: string }
       >;

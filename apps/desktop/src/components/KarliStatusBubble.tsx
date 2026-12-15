@@ -7,15 +7,16 @@ export interface KarliStatusBubbleProps {
   isConnected: boolean;
   inspectorOpen?: boolean;
   onClick?: () => void;
-  /** Optional custom mascot rendered directly above the name. */
+  /** Animated character avatar rendered inside the floating circular medallion. */
   mascot?: React.ReactNode;
   /** The character's name; defaults to "Karli". */
   name?: string;
 }
 
 /**
- * Clickable floating Liquid Glass Karli bubble laying directly over the top-center of the chat
- * (no solid top navigation bar). Clicking opens Karli's right-hand Inspector Side Panel.
+ * Clickable floating Muse-style Karli medallion hovering over the top-center of
+ * the chat stream: a circular animated character portrait with a compact name
+ * pill tucked over its bottom rim. Clicking opens Karli's right-hand Inspector.
  */
 export function KarliStatusBubble({
   activity,
@@ -41,15 +42,17 @@ export function KarliStatusBubble({
       data-open={inspectorOpen ? "true" : "false"}
       aria-live="polite"
     >
-      <div
-        className="karli-floating-mascot-slot"
-        data-slot="karli-mascot"
-        aria-label={`${name} mascot`}
-      >
-        {mascot ?? <BrandGlassIcon size={20} />}
-      </div>
+      <div className="karli-floating-medallion">
+        <div
+          className="karli-floating-mascot-slot"
+          data-slot="karli-mascot"
+          aria-label={`${name} mascot`}
+        >
+          {mascot ?? <BrandGlassIcon size={24} />}
+        </div>
 
-      <div className="karli-floating-name">{name}</div>
+        <div className="karli-floating-name-pill">{name}</div>
+      </div>
 
       {showStatus ? (
         <div

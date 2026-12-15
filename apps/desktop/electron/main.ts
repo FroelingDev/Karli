@@ -1,92 +1,271 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createRequire } from "node:module";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, Notification } from "electron";
-
-interface DaemonInfo {
-  port: number;
-  url: string;
-  wsUrl: string;
-  hostId: string;
-}
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  powerMonitor,
+  Tray,
+} from "electron";
+import {
+  getBackgroundServiceStatus,
+  installMacLaunchAgent,
+  isDaemonBuildCurrent,
+  probeHealthyDaemon,
+  readBackgroundPrefs,
+  readPersistedDaemonState,
+  stopDaemonPid,
+  uninstallMacLaunchAgent,
+  writeBackgroundPrefs,
+  type DaemonInfo,
+} from "./background-service.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 let daemonChild: ChildProcess | null = null;
 let daemonInfo: DaemonInfo | null = null;
+let mainWindowRef: BrowserWindow | null = null;
+let trayRef: Tray | null = null;
+let forceStopDaemonOnQuit = false;
+
+function getDaemonDataDir(): string {
+  return join(app.getPath("userData"), "karli-data");
+}
+
+function resolveDaemonEntry(): string {
+  const require = createRequire(import.meta.url);
+  return require.resolve("@karli/daemon");
+}
 
 /**
- * Spawns @karli/daemon in an isolated child process so Electron's main startup path
- * never loads native modules or blocks UI rendering.
+ * Draws a crisp monochrome 4-point sparkle icon for the macOS menubar template tray.
  */
-async function startDaemonChild(): Promise<DaemonInfo> {
-  const require = createRequire(import.meta.url);
-  const daemonEntry = require.resolve("@karli/daemon");
-  const dataDir = join(app.getPath("userData"), "karli-data");
-
-  return new Promise<DaemonInfo>((resolve, reject) => {
-    const child = spawn(process.execPath, ["--no-warnings", daemonEntry], {
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: "1",
-        KARLI_PORT: "0",
-        KARLI_DATA_DIR: dataDir,
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    daemonChild = child;
-    let settled = false;
-    let buffer = "";
-
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error("Timed out waiting for Karli daemon to start"));
-      }
-    }, 10_000);
-
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      buffer += chunk;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line.startsWith("KARLI_DAEMON_READY ")) {
-          try {
-            const info = JSON.parse(
-              line.slice("KARLI_DAEMON_READY ".length),
-            ) as DaemonInfo;
-            if (!settled) {
-              settled = true;
-              clearTimeout(timeout);
-              resolve(info);
-            }
-          } catch (err) {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timeout);
-              reject(err);
-            }
-          }
+function createTrayTemplateIcon(): Electron.NativeImage {
+  const renderSparkleBitmap = (size: number): Buffer => {
+    const buf = Buffer.alloc(size * size * 4, 0);
+    const cx = (size - 1) / 2;
+    const cy = (size - 1) / 2;
+    const radius = size * 0.4;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const nx = Math.abs((x - cx) / radius);
+        const ny = Math.abs((y - cy) / radius);
+        // Superellipse exponent 0.58 produces a crisp Muse-like 4-point star
+        const d = Math.pow(nx, 0.58) + Math.pow(ny, 0.58);
+        const alpha = d <= 0.88 ? 255 : d < 1.06 ? Math.round(((1.06 - d) / 0.18) * 255) : 0;
+        if (alpha > 0) {
+          const idx = (y * size + x) * 4;
+          buf[idx] = 0;
+          buf[idx + 1] = 0;
+          buf[idx + 2] = 0;
+          buf[idx + 3] = alpha;
         }
       }
-    });
+    }
+    return buf;
+  };
 
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => {
-      process.stderr.write(`[karli-daemon] ${chunk}`);
-    });
-
-    child.on("exit", (code) => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timeout);
-        reject(new Error(`Karli daemon exited prematurely with code ${code}`));
-      }
-    });
+  const img = nativeImage.createEmpty();
+  img.addRepresentation({
+    scaleFactor: 1,
+    width: 18,
+    height: 18,
+    buffer: renderSparkleBitmap(18),
   });
+  img.addRepresentation({
+    scaleFactor: 2,
+    width: 36,
+    height: 36,
+    buffer: renderSparkleBitmap(36),
+  });
+  img.setTemplateImage(true);
+  return img;
+}
+
+async function nudgeDaemonScheduler(): Promise<void> {
+  if (!daemonInfo?.url) return;
+  try {
+    await fetch(`${daemonInfo.url}/api/schedules/tick`, { method: "POST" });
+  } catch {
+    // Ignore transient network errors on wake
+  }
+}
+
+/**
+ * Attaches to an already-running Karli background daemon (e.g. kept alive after closing the UI
+ * or started by macOS launchd at login), or spawns a detached @karli/daemon child process so
+ * Electron's main startup path never loads native modules and schedules survive UI restarts.
+ */
+async function startDaemonChild(): Promise<DaemonInfo> {
+  const daemonEntry = resolveDaemonEntry();
+  const dataDir = getDaemonDataDir();
+  mkdirSync(dataDir, { recursive: true });
+
+  // 1. Check if a live daemon for this dataDir is already running
+  const existingState = readPersistedDaemonState(dataDir);
+  if (existingState) {
+    const healthy = await probeHealthyDaemon(existingState);
+    if (healthy) {
+      if (isDaemonBuildCurrent(existingState, daemonEntry)) {
+        return healthy;
+      }
+      // Daemon binary was updated/rebuilt — cleanly restart it so fresh code takes effect
+      await stopDaemonPid(existingState.pid);
+    }
+  }
+
+  // 2. Spawn detached daemon writing logs to <dataDir>/logs/daemon.log (avoids EPIPE on UI quit)
+  const logDir = join(dataDir, "logs");
+  mkdirSync(logDir, { recursive: true });
+  const logFd = openSync(join(logDir, "daemon.log"), "a");
+
+  const child = spawn(process.execPath, ["--no-warnings", daemonEntry], {
+    detached: true,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
+      KARLI_PORT: "0",
+      KARLI_DATA_DIR: dataDir,
+    },
+    stdio: ["ignore", logFd, logFd],
+  });
+  closeSync(logFd);
+  child.unref();
+  daemonChild = child;
+
+  const targetPid = child.pid;
+  let exitCode: number | null = null;
+  child.once("exit", (code) => {
+    exitCode = code ?? 1;
+  });
+
+  const deadline = Date.now() + 12_000;
+  while (Date.now() < deadline) {
+    if (exitCode !== null) {
+      throw new Error(`Karli daemon exited prematurely with code ${exitCode}`);
+    }
+    const state = readPersistedDaemonState(dataDir);
+    if (state && (!targetPid || state.pid === targetPid)) {
+      const ready = await probeHealthyDaemon(state, 500);
+      if (ready) {
+        return { ...ready, attached: false };
+      }
+    }
+    await new Promise((r) => setTimeout(r, 80));
+  }
+
+  throw new Error("Timed out waiting for Karli daemon to start");
+}
+
+function showOrCreateMainWindow(): BrowserWindow {
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    if (mainWindowRef.isMinimized()) mainWindowRef.restore();
+    mainWindowRef.show();
+    mainWindowRef.focus();
+    return mainWindowRef;
+  }
+  mainWindowRef = createWindow();
+  return mainWindowRef;
+}
+
+function refreshTrayMenu(): void {
+  if (!trayRef || trayRef.isDestroyed()) return;
+  const dataDir = getDaemonDataDir();
+  const status = getBackgroundServiceStatus(dataDir, daemonInfo);
+
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: "Open Karli",
+      click: () => {
+        showOrCreateMainWindow();
+      },
+    },
+    { type: "separator" },
+    {
+      label: status.daemonRunning
+        ? `Background daemon active${status.daemonPid ? ` (PID ${status.daemonPid})` : ""}`
+        : "Background daemon offline",
+      enabled: false,
+    },
+    {
+      label: "Check Due Schedules Now",
+      enabled: status.daemonRunning,
+      click: () => {
+        nudgeDaemonScheduler().catch(() => undefined);
+      },
+    },
+    {
+      label: "Keep Running When Quit",
+      type: "checkbox",
+      checked: status.keepRunningInBackground,
+      click: (item) => {
+        writeBackgroundPrefs(dataDir, { keepRunningInBackground: item.checked });
+        refreshTrayMenu();
+      },
+    },
+  ];
+
+  if (status.launchAgentSupported) {
+    template.push({
+      label: "Start at Login (macOS LaunchAgent)",
+      type: "checkbox",
+      checked: status.launchAgentInstalled,
+      click: (item) => {
+        if (item.checked) {
+          installMacLaunchAgent({
+            executablePath: process.execPath,
+            daemonEntryPath: resolveDaemonEntry(),
+            dataDir,
+          });
+          writeBackgroundPrefs(dataDir, { keepRunningInBackground: true });
+        } else {
+          uninstallMacLaunchAgent();
+        }
+        refreshTrayMenu();
+      },
+    });
+  }
+
+  template.push(
+    { type: "separator" },
+    {
+      label: "Quit Karli (Keep Background Active)",
+      click: () => {
+        forceStopDaemonOnQuit = false;
+        app.quit();
+      },
+    },
+    {
+      label: "Quit Karli & Stop Daemon",
+      click: () => {
+        forceStopDaemonOnQuit = true;
+        app.quit();
+      },
+    },
+  );
+
+  trayRef.setContextMenu(Menu.buildFromTemplate(template));
+}
+
+function setupTray(): void {
+  if (trayRef && !trayRef.isDestroyed()) return;
+  try {
+    trayRef = new Tray(createTrayTemplateIcon());
+    trayRef.setToolTip("Karli — AI Companion & Background Scheduler");
+    trayRef.on("double-click", () => {
+      showOrCreateMainWindow();
+    });
+    refreshTrayMenu();
+  } catch (err) {
+    console.warn("Could not initialize menubar tray:", err);
+  }
 }
 
 function createWindow(): BrowserWindow {
@@ -152,7 +331,41 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("karli:get-daemon-info", () => daemonInfo);
 
+  ipcMain.handle("karli:get-background-service-status", () =>
+    getBackgroundServiceStatus(getDaemonDataDir(), daemonInfo),
+  );
+
+  ipcMain.handle("karli:set-keep-running-in-background", (_event, enabled: boolean) => {
+    const dataDir = getDaemonDataDir();
+    writeBackgroundPrefs(dataDir, { keepRunningInBackground: Boolean(enabled) });
+    refreshTrayMenu();
+    return getBackgroundServiceStatus(dataDir, daemonInfo);
+  });
+
+  ipcMain.handle("karli:set-launch-agent-enabled", (_event, enabled: boolean) => {
+    const dataDir = getDaemonDataDir();
+    if (enabled) {
+      installMacLaunchAgent({
+        executablePath: process.execPath,
+        daemonEntryPath: resolveDaemonEntry(),
+        dataDir,
+      });
+      writeBackgroundPrefs(dataDir, { keepRunningInBackground: true });
+    } else {
+      uninstallMacLaunchAgent();
+    }
+    refreshTrayMenu();
+    return getBackgroundServiceStatus(dataDir, daemonInfo);
+  });
+
   const mainWindow = createWindow();
+  mainWindowRef = mainWindow;
+  setupTray();
+
+  // Immediately evaluate due schedules when Mac wakes from sleep
+  powerMonitor.on("resume", () => {
+    nudgeDaemonScheduler().catch(() => undefined);
+  });
 
   ipcMain.handle(
     "karli:notify",
@@ -163,8 +376,7 @@ app.whenReady().then(async () => {
         body: payload.body || "",
       });
       notification.on("click", () => {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
+        showOrCreateMainWindow();
       });
       notification.show();
       return true;
@@ -176,9 +388,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("karli:save-export", (event, payload: unknown) => saveExport(event.sender, payload));
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    showOrCreateMainWindow();
   });
 });
 
@@ -430,14 +640,34 @@ async function saveExport(sender: Electron.WebContents, payload: unknown): Promi
 }
 
 app.on("before-quit", () => {
-  if (daemonChild && !daemonChild.killed) {
-    daemonChild.kill("SIGTERM");
+  const dataDir = getDaemonDataDir();
+  const status = getBackgroundServiceStatus(dataDir, daemonInfo);
+  const keepAlive =
+    !forceStopDaemonOnQuit &&
+    process.env.KARLI_STOP_DAEMON_ON_QUIT !== "1" &&
+    (status.keepRunningInBackground || status.launchAgentInstalled);
+
+  if (keepAlive) {
+    // Detach cleanly so the host daemon keeps running scheduled tasks in the background
     daemonChild = null;
+    return;
   }
+
+  const pidToStop = daemonChild?.pid ?? daemonInfo?.pid;
+  if (pidToStop) {
+    try {
+      process.kill(pidToStop, "SIGTERM");
+    } catch {
+      // Already exited
+    }
+  }
+  daemonChild = null;
 });
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
+  const dataDir = getDaemonDataDir();
+  const prefs = readBackgroundPrefs(dataDir);
+  if (process.platform !== "darwin" && !prefs.keepRunningInBackground) {
     app.quit();
   }
 });

@@ -44,11 +44,21 @@ export function ArtifactChatCard({ artifact, meta, onOpen }: ArtifactChatCardPro
   const typeLabel = ARTIFACT_CATEGORY_LABEL[category] ?? "Artifact";
   const title = displayTitle(artifact, category);
   const empty = isPreviewEmpty(artifact, category);
+  const subtitle = meta
+    ? title.toLowerCase() === typeLabel.toLowerCase()
+      ? meta
+      : `${typeLabel} · ${meta}`
+    : title.toLowerCase() === typeLabel.toLowerCase()
+      ? empty
+        ? "Blank canvas"
+        : "Interactive studio"
+      : typeLabel;
   return (
     <button
       type="button"
       className="karli-acard-card"
       data-category={category}
+      data-empty={empty ? "true" : undefined}
       onClick={() => onOpen(artifact)}
       aria-label={`Open ${title}`}
     >
@@ -56,10 +66,13 @@ export function ArtifactChatCard({ artifact, meta, onOpen }: ArtifactChatCardPro
         <ArtifactPreviewBody artifact={artifact} category={category} />
       </div>
       <div className="karli-acard-footer">
-        <span className="karli-acard-tile">{renderCategoryIcon(category, 22)}</span>
+        <span className="karli-acard-tile">{renderCategoryIcon(category, 19)}</span>
         <span className="karli-acard-text">
           <span className="karli-acard-title">{title}</span>
-          <span className="karli-acard-meta">{meta ? `${typeLabel} · ${meta}` : typeLabel}</span>
+          <span className="karli-acard-meta">{subtitle}</span>
+        </span>
+        <span className="karli-acard-open-pill" aria-hidden="true">
+          Open ↗
         </span>
       </div>
     </button>
@@ -222,9 +235,9 @@ function WhiteboardPreview({ artifact }: { artifact: Artifact }): React.ReactEle
   }, [artifact.uiState, dark]);
 
   return (
-    <div className="karli-acard-board">
+    <div className="karli-acard-board" data-empty={empty ? "true" : undefined}>
       {empty ? (
-        <p className="karli-acard-empty">Empty board</p>
+        <span className="karli-acard-empty-pill">Blank canvas · Click to sketch</span>
       ) : (
         <img src={src} alt="" draggable={false} />
       )}

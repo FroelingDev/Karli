@@ -40,7 +40,18 @@ export function deriveAvatarState({ snapshot, threadId, celebrate, dormant }: Av
     if (snapshot.streamingByThread[threadId]) candidates.add("speaking");
     if (activity?.state === "running") {
       const label = activity.label.toLowerCase();
-      candidates.add(label.includes("think") || label.includes("plan") ? "thinking" : "working");
+      const isMakingOrThinking =
+        label.includes("think") ||
+        label.includes("plan") ||
+        label.includes("analyz") ||
+        label.includes("reason") ||
+        label.includes("creat") ||
+        label.includes("mak") ||
+        label.includes("design") ||
+        label.includes("generat") ||
+        label.includes("artifact") ||
+        label.includes("build");
+      candidates.add(isMakingOrThinking ? "thinking" : "working");
     }
   }
   if (celebrate) candidates.add("happy");

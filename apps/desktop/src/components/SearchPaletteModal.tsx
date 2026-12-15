@@ -15,6 +15,8 @@ import {
   SettingsGlassIcon,
   ThreadGlassIcon,
 } from "./GlassIcons.js";
+import { KarliAvatar } from "./KarliAvatar.js";
+import { DEFAULT_KARLI_AVATAR } from "./defaultAvatar.js";
 
 export interface SearchPaletteModalProps {
   open: boolean;
@@ -91,7 +93,18 @@ export function SearchPaletteModal({
           shortcut: idx < 9 ? `⌘${idx + 1}` : undefined,
           tint: isMain ? "rgba(45, 200, 175, 0.24)" : getThreadTint(thread.id),
           dot: true,
-          icon: isMain ? <BrandGlassIcon size={16} /> : <ThreadGlassIcon size={15} />,
+          icon: isMain ? (
+            <KarliAvatar
+              avatar={DEFAULT_KARLI_AVATAR}
+              state="idle"
+              daemonUrl=""
+              size={22}
+              className="karli-avatar-frame-circle"
+              fallback={<BrandGlassIcon size={16} />}
+            />
+          ) : (
+            <ThreadGlassIcon size={15} />
+          ),
           onSelect: () => {
             onSelectThread(thread.id);
             onOpenChange(false);

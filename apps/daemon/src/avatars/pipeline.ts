@@ -395,6 +395,9 @@ export class AvatarPipeline {
         lastError = errorMessage(err);
         this.options.log?.(`[avatars] ${id} ${state} attempt ${attempts} failed: ${lastError}`);
         this.patchClip(id, state, { attempts, error: lastError });
+        if ((err as { retryable?: boolean })?.retryable === false) {
+          break;
+        }
       }
     }
     this.patchClip(id, state, { status: "fallback", attempts, error: lastError });

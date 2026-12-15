@@ -265,6 +265,7 @@ export async function startKarliDaemon(
         ]);
         sendJson(res, 200, {
           ok: true,
+          pid: process.pid,
           hostId,
           hostName: hostname(),
           os: detectHostOs(),
@@ -1465,6 +1466,12 @@ export async function startKarliDaemon(
         const scheduleId = scheduleRunMatch[1]!;
         const schedule = await scheduler.runNow(scheduleId);
         sendJson(res, 200, { schedule });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/schedules/tick") {
+        const result = await scheduler.tick();
+        sendJson(res, 200, result);
         return;
       }
 

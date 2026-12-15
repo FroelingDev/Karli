@@ -28,6 +28,7 @@ export interface ComputerModalProps {
   signInRequest?: ComputerSignInRequest | null;
   onCompleteSignIn?: (requestId: string) => Promise<void>;
   onCancelSignIn?: (requestId: string) => Promise<void>;
+  onSetHumanControl?: (humanControl: boolean) => Promise<void>;
   onSetMode: (mode: VirtualComputerMode) => Promise<void>;
   onStart: () => Promise<void>;
   onStop: () => Promise<void>;
@@ -76,21 +77,23 @@ export function ComputerModal({
   signInRequest,
   onCompleteSignIn,
   onCancelSignIn,
+  onSetHumanControl,
   onSetMode,
   onStart,
   onStop,
   onRestart,
 }: ComputerModalProps): React.ReactElement {
   const [busyAction, setBusyAction] = React.useState<
-    "start" | "stop" | "restart" | "sign-in" | null
+    "start" | "stop" | "restart" | "sign-in" | "control" | null
   >(null);
 
   const mode = status?.mode ?? "linux-vm";
   const isRunning = status?.state === "running";
   const isLinuxMode = mode === "linux-vm";
+  const hasHumanControl = Boolean(status?.humanControl);
 
   const runAction = async (
-    kind: "start" | "stop" | "restart" | "sign-in",
+    kind: "start" | "stop" | "restart" | "sign-in" | "control",
     fn: () => Promise<void>,
   ) => {
     setBusyAction(kind);
@@ -113,7 +116,9 @@ export function ComputerModal({
             <strong>Karli&apos;s Computer</strong>
             <span className="karli-schedule-tag">
               {status?.state === "running"
-                ? "Awake · Shared"
+                ? hasHumanControl
+                  ? "You have control · Agent paused"
+                  : "Watching · View only"
                 : status?.state === "starting"
                   ? "Booting…"
                   : status?.state === "building"
@@ -128,6 +133,36 @@ export function ComputerModal({
             {isLinuxMode ? (
               isRunning ? (
                 <>
+                  {!signInRequest && onSetHumanControl ? (
+                    hasHumanControl ? (
+                      <Button
+                        className="karli-glass-primary-btn karli-glass-pill"
+                        disabled={busyAction !== null}
+                        onClick={() =>
+                          runAction("control", () => onSetHumanControl(false)).catch(
+                            () => undefined,
+                          )
+                        }
+                      >
+                        <CheckGlassIcon size={14} />
+                        <span>
+                          {busyAction === "control" ? "Handing back…" : "Hand Back to Karli"}
+                        </span>
+                      </Button>
+                    ) : (
+                      <Button
+                        className="karli-glass-btn karli-glass-pill"
+                        disabled={busyAction !== null}
+                        onClick={() =>
+                          runAction("control", () => onSetHumanControl(true)).catch(
+                            () => undefined,
+                          )
+                        }
+                      >
+                        <span>{busyAction === "control" ? "Taking control…" : "Take Control"}</span>
+                      </Button>
+                    )
+                  ) : null}
                   <Button
                     className="karli-glass-btn karli-glass-pill"
                     disabled={busyAction !== null}
@@ -205,6 +240,34 @@ export function ComputerModal({
                   <span>{busyAction === "sign-in" ? "Resuming…" : "I'm signed in"}</span>
                 </Button>
               </div>
+            </div>
+          ) : hasHumanControl && isLinuxMode && isRunning ? (
+            <div className="karli-computer-signin-banner" role="status">
+              <div className="karli-computer-signin-copy">
+                <strong>You have control of Karli&apos;s screen</strong>
+                <span>
+                  Click and type directly in the browser below. Karli&apos;s browser, desktop,
+                  screenshot, and shell tools stay paused until you hand back control.
+                </span>
+              </div>
+              {onSetHumanControl ? (
+                <div className="karli-computer-signin-actions">
+                  <Button
+                    className="karli-glass-primary-btn karli-glass-pill"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      runAction("control", () => onSetHumanControl(false)).catch(
+                        () => undefined,
+                      )
+                    }
+                  >
+                    <CheckGlassIcon size={14} />
+                    <span>
+                      {busyAction === "control" ? "Handing back…" : "Hand Back to Karli"}
+                    </span>
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

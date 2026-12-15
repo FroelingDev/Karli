@@ -68,88 +68,10 @@ export const DEFAULT_COMPOSIO_PLUGIN_CONFIG = {
 
 /**
  * Rich Connect Apps & MCP Plugin Catalog for Karli.
- * Every connector declares its developer, category, brand logo slug (runeicons-react/brands),
- * transport, encrypted Keychain secret hint, and bundled skills.
+ * Built-in infrastructure (`composio` OAuth/MCP gateway and Vercel `agent-desktop`) is baked
+ * directly into the daemon/agent runtime and intentionally omitted from the user-facing catalog.
  */
 export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
-  {
-    slug: "composio",
-    name: "Composio",
-    developer: "Composio",
-    description:
-      "Connect Gmail, Calendar, Slack, Linear, Notion, HubSpot, and 500+ SaaS tools through one OAuth MCP gateway.",
-    category: "automation",
-    transport: "http",
-    tileKind: "composio",
-    tileBg: "linear-gradient(135deg, #14ab8f 0%, #2563eb 100%)",
-    featured: true,
-    recommended: true,
-    defaultUrl: "https://mcp.composio.dev/composio/server",
-    skills: [
-      {
-        id: "composio-router",
-        name: "composio-router",
-        description:
-          "Authenticate and route tool calls across 500+ connected SaaS accounts without exposing raw OAuth tokens.",
-        promptHint: "List all apps connected through my Composio MCP server.",
-      },
-      {
-        id: "composio-workflows",
-        name: "composio-workflows",
-        description:
-          "Chain multi-app actions across Gmail, Linear, Notion, and Slack in a single autonomous turn.",
-        promptHint: "Check my latest Gmail messages and log follow-ups in Linear via Composio.",
-      },
-      {
-        id: "composio-discovery",
-        name: "composio-discovery",
-        description:
-          "Inspect available actions, schemas, and connected account status for any enabled Composio integration.",
-      },
-    ],
-    secretHint: {
-      secretName: "COMPOSIO_API_KEY",
-      label: "Composio API Key",
-      placeholder: "ak_...",
-      injectAs: "header-api-key",
-      headerName: "x-api-key",
-    },
-  },
-  {
-    slug: "agent-desktop",
-    name: "Vercel agent-desktop",
-    developer: "Vercel Labs",
-    description:
-      "Operate native macOS, Windows, and Linux applications through the OS accessibility tree without stealing cursor focus.",
-    category: "developer-tools",
-    transport: "stdio",
-    brandSlug: "vercel",
-    tileKind: "brand",
-    featured: true,
-    recommended: true,
-    command: "npx",
-    args: ["-y", "agent-desktop", "mcp"],
-    skills: [
-      {
-        id: "desktop-snapshot",
-        name: "desktop-snapshot",
-        description:
-          "Capture a structured accessibility tree snapshot with interactive element refs for any open desktop window.",
-      },
-      {
-        id: "desktop-act",
-        name: "desktop-act",
-        description:
-          "Click buttons, type into inputs, and trigger menus headlessly using accessibility element refs.",
-      },
-      {
-        id: "desktop-launch",
-        name: "desktop-launch",
-        description:
-          "Launch, focus, inspect, and automate native macOS and Linux desktop workflows end-to-end.",
-      },
-    ],
-  },
   {
     slug: "datadog",
     name: "Datadog",

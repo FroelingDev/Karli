@@ -875,7 +875,7 @@ export const KARLI_MCP_TOOLS = [
   {
     name: "karli_computer_request_sign_in",
     description:
-      "Ask the user to sign in to a website themselves in Karli's shared Virtual Computer. Opens the login page in this chat's persistent browser, enables interactive noVNC, and pauses all agent screen, browser, desktop, shell, and credential access until the user finishes. Passwords, OAuth, passkeys, and one-time codes stay invisible to the agent.",
+      "Ask the user to sign in to a website themselves in Karli's browser (embedded noVNC inside Linux Virtual Computer, or a private headed Chromium window in Host Mac mode). Opens the login page in this chat's persistent browser profile, shows an inline Take Control sign-in card in chat, and pauses all agent screen, browser, desktop, shell, and credential access until the user finishes. Passwords, OAuth, passkeys, and one-time codes stay invisible to the agent.",
     inputSchema: {
       type: "object",
       properties: {

@@ -151,6 +151,92 @@ interface FalFile {
   content_type?: string;
 }
 
+export class FalRequestError extends Error {
+  readonly retryable: boolean;
+  readonly status: number;
+  readonly requestId?: string;
+
+  constructor(
+    message: string,
+    options: { status: number; retryable: boolean; requestId?: string },
+  ) {
+    super(message);
+    this.name = "FalRequestError";
+    this.status = options.status;
+    this.retryable = options.retryable;
+    this.requestId = options.requestId;
+  }
+}
+
+/**
+ * Validates that queue status/result URLs returned by fal stay on an HTTPS fal origin
+ * before sending the Authorization header to them.
+ */
+export function assertFalQueueUrl(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid fal queue URL: ${rawUrl}`);
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    (parsed.hostname !== "queue.fal.run" &&
+      !parsed.hostname.endsWith(".fal.run") &&
+      !parsed.hostname.endsWith(".fal.ai"))
+  ) {
+    throw new Error(`Refusing non-fal queue URL origin: ${parsed.origin}`);
+  }
+  return parsed.toString();
+}
+
+function buildFalHttpError(
+  endpoint: string,
+  status: number,
+  rawBody: string,
+  requestId?: string,
+): FalRequestError {
+  let detail = rawBody.trim();
+  try {
+    const parsed = JSON.parse(rawBody) as { detail?: unknown; message?: unknown; error?: unknown };
+    const extracted = parsed.detail ?? parsed.message ?? parsed.error;
+    if (typeof extracted === "string" && extracted.trim()) {
+      detail = extracted.trim();
+    } else if (extracted !== undefined) {
+      detail = JSON.stringify(extracted);
+    }
+  } catch {
+    // Keep raw text detail.
+  }
+
+  if (status === 403) {
+    if (/exhausted balance/i.test(detail)) {
+      return new FalRequestError(
+        `fal ${endpoint} failed (403): Exhausted balance. Top up credits at https://fal.ai/dashboard/usage-billing/credits.`,
+        { status, retryable: false, requestId },
+      );
+    }
+    return new FalRequestError(
+      `fal ${endpoint} failed (403): ${detail || "Account access denied (do not retry until resolved in fal dashboard)."}`,
+      { status, retryable: false, requestId },
+    );
+  }
+
+  if (status === 401) {
+    return new FalRequestError(
+      `fal ${endpoint} failed (401): Invalid FAL_KEY. Check your key at https://fal.ai/dashboard/keys.`,
+      { status, retryable: false, requestId },
+    );
+  }
+
+  const suffix = requestId ? ` [request_id=${requestId}]` : "";
+  return new FalRequestError(`fal ${endpoint} failed (${status})${suffix}: ${detail}`, {
+    status,
+    retryable: status === 429 || status >= 500,
+    requestId,
+  });
+}
+
 export class FalAvatarProvider implements AvatarGenerationProvider {
   readonly id: string;
   readonly label: string;
@@ -170,12 +256,12 @@ export class FalAvatarProvider implements AvatarGenerationProvider {
     return { Authorization: `Key ${this.apiKey}`, "Content-Type": "application/json" };
   }
 
-  /** Submits to the queue, polls until done and returns the result JSON. */
+  /** Submits to the queue, validates fal queue URLs, polls until done and returns the result JSON. */
   async run(
     endpoint: string,
     input: Record<string, unknown>,
     signal?: AbortSignal,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<Record<string, unknown> & { _requestId?: string }> {
     const submit = await this.fetchImpl(`${QUEUE_BASE}/${endpoint}`, {
       method: "POST",
       headers: this.headers(),
@@ -183,27 +269,51 @@ export class FalAvatarProvider implements AvatarGenerationProvider {
       signal,
     });
     if (!submit.ok) {
-      throw new Error(`fal ${endpoint} submit failed (${submit.status}): ${await submit.text()}`);
+      throw buildFalHttpError(endpoint, submit.status, await submit.text());
     }
-    const queued = (await submit.json()) as { status_url: string; response_url: string };
+    const queued = (await submit.json()) as {
+      request_id?: string;
+      status_url: string;
+      response_url: string;
+    };
+    const requestId = typeof queued.request_id === "string" ? queued.request_id : undefined;
+    const statusUrl = assertFalQueueUrl(queued.status_url);
+    const responseUrl = assertFalQueueUrl(queued.response_url);
     const deadline = Date.now() + TIMEOUT_MS;
     for (;;) {
       if (signal?.aborted) throw new Error("Cancelled");
-      if (Date.now() > deadline) throw new Error(`fal ${endpoint} timed out`);
-      const statusResp = await this.fetchImpl(queued.status_url, { headers: this.headers(), signal });
+      if (Date.now() > deadline) {
+        throw new Error(
+          `fal ${endpoint} timed out${requestId ? ` [request_id=${requestId}]` : ""}`,
+        );
+      }
+      const statusResp = await this.fetchImpl(statusUrl, { headers: this.headers(), signal });
+      if (!statusResp.ok) {
+        const raw = await statusResp.text();
+        if (statusResp.status === 401 || statusResp.status === 403) {
+          throw buildFalHttpError(endpoint, statusResp.status, raw, requestId);
+        }
+        if (statusResp.status === 429 || statusResp.status >= 500) {
+          await new Promise((r) => setTimeout(r, POLL_MS));
+          continue;
+        }
+        throw buildFalHttpError(endpoint, statusResp.status, raw, requestId);
+      }
       const status = (await statusResp.json()) as { status?: string; error?: string };
       if (status.status === "COMPLETED") break;
       if (status.status === "FAILED" || status.status === "ERROR") {
-        throw new Error(`fal ${endpoint} failed: ${status.error ?? "unknown error"}`);
+        throw new Error(
+          `fal ${endpoint} failed${requestId ? ` [request_id=${requestId}]` : ""}: ${status.error ?? "unknown error"}`,
+        );
       }
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
-    const result = await this.fetchImpl(queued.response_url, { headers: this.headers(), signal });
-    const body = (await result.json()) as Record<string, unknown>;
+    const result = await this.fetchImpl(responseUrl, { headers: this.headers(), signal });
     if (!result.ok) {
-      throw new Error(`fal ${endpoint} failed (${result.status}): ${JSON.stringify(body.detail ?? body)}`);
+      throw buildFalHttpError(endpoint, result.status, await result.text(), requestId);
     }
-    return body;
+    const body = (await result.json()) as Record<string, unknown>;
+    return requestId ? { ...body, _requestId: requestId } : body;
   }
 
   private async download(file: FalFile, fallbackType: string, signal?: AbortSignal): Promise<AvatarMedia> {

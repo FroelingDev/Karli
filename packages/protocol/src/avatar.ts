@@ -117,8 +117,8 @@ export type AvatarCostEstimate = z.infer<typeof AvatarCostEstimateSchema>;
 export const DEFAULT_AVATAR_SPEC: AvatarSpec = {
   name: "Karli",
   description:
-    "an adorable young hedgehog with soft brown-and-cream quills, a round button nose, " +
-    "big friendly dark eyes, small round teal glasses and an old, slightly worn " +
-    "dark wool beret (a Basque boina) tilted on its head",
-  style: "photoreal",
+    "an adorable stylized 3D young hedgehog with soft fluffy cream face and chest fur, " +
+    "brown-and-cream spiky quills, a cute round button nose, big friendly dark eyes, " +
+    "round thin-rimmed black glasses, and a tilted deep red wool beret on its head",
+  style: "stylized-3d",
 };

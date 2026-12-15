@@ -100,7 +100,7 @@ describe("@karli/sandbox LinuxVirtualComputer shared-host + per-chat browser iso
 
     const signInBlocked = await vm.openSignInPage("https://example.com/login", "thread-alpha");
     expect(signInBlocked.exitCode).toBe(1);
-    expect(signInBlocked.stderr).toMatch(/Linux Virtual Computer mode/i);
+    expect(signInBlocked.stderr).toMatch(/Linux Virtual Computer or Host Mac mode/i);
     expect(vm.getHumanControl()).toBe(false);
 
     // Human control pauses all agent desktop, browser, screenshot, and shell paths

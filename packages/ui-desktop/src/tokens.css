@@ -15,8 +15,8 @@
   --karli-surface-subtle: #eeeeec;
 
   /* Hairline Borders */
-  --karli-border: rgba(24, 24, 27, 0.08);
-  --karli-border-strong: rgba(24, 24, 27, 0.14);
+  --karli-border: rgba(24, 24, 27, 0.07);
+  --karli-border-strong: rgba(24, 24, 27, 0.13);
 
   /* Typography */
   --karli-text: #18181b;
@@ -48,11 +48,11 @@
   --karli-status-danger: #dc2626;
   --karli-status-info: #2563eb;
 
-  /* Flat Muse Secondary Buttons (soft wash + hairline border, monochrome hover) */
-  --karli-glass-bg: rgba(24, 24, 27, 0.04);
-  --karli-glass-bg-hover: rgba(24, 24, 27, 0.07);
-  --karli-glass-bg-active: rgba(24, 24, 27, 0.1);
-  --karli-glass-border: rgba(24, 24, 27, 0.12);
+  /* Flat Muse Secondary Buttons (solid matte fills, no wireframe borders) */
+  --karli-glass-bg: rgba(24, 24, 27, 0.065);
+  --karli-glass-bg-hover: rgba(24, 24, 27, 0.11);
+  --karli-glass-bg-active: rgba(24, 24, 27, 0.15);
+  --karli-glass-border: transparent;
   --karli-glass-ring: transparent;
   --karli-glass-shadow: none;
   --karli-glass-shadow-hover: none;
@@ -108,38 +108,38 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --karli-bg: #0e0e0e;
-    --karli-bg-canvas: #0e0e0e;
-    --karli-sidebar-bg: #121212;
-    --karli-topbar-bg: #0e0e0e;
-    --karli-surface: #161616;
-    --karli-surface-solid: #161616;
-    --karli-surface-subtle: #1c1c1c;
+    --karli-bg: #181819;
+    --karli-bg-canvas: #181819;
+    --karli-sidebar-bg: #111112;
+    --karli-topbar-bg: #181819;
+    --karli-surface: #1f1f20;
+    --karli-surface-solid: #1f1f20;
+    --karli-surface-subtle: #28292b;
     --karli-border: rgba(255, 255, 255, 0.08);
     --karli-border-strong: rgba(255, 255, 255, 0.14);
-    --karli-text: #f2f2f2;
-    --karli-text-muted: #a0a0a0;
-    --karli-text-subtle: #6e6e6e;
-    --karli-accent: #f2f2f2;
-    --karli-accent-fg: #0e0e0e;
-    --karli-karli-bubble: #191919;
-    --karli-karli-bubble-border: rgba(255, 255, 255, 0.06);
-    --karli-status-online: #22c55e;
-    --karli-status-warn: #f59e0b;
-    --karli-status-danger: #f87171;
-    --karli-status-info: #3b82f6;
-    --karli-glass-bg: rgba(255, 255, 255, 0.045);
-    --karli-glass-bg-hover: rgba(255, 255, 255, 0.08);
-    --karli-glass-bg-active: rgba(255, 255, 255, 0.06);
-    --karli-glass-border: rgba(255, 255, 255, 0.1);
+    --karli-text: #ffffff;
+    --karli-text-muted: rgba(242, 247, 255, 0.58);
+    --karli-text-subtle: rgba(241, 246, 255, 0.4);
+    --karli-accent: #ffffff;
+    --karli-accent-fg: #111112;
+    --karli-karli-bubble: #1f1f20;
+    --karli-karli-bubble-border: transparent;
+    --karli-status-online: #07b123;
+    --karli-status-warn: #f1916e;
+    --karli-status-danger: #fa4758;
+    --karli-status-info: #1793ff;
+    --karli-glass-bg: rgba(255, 255, 255, 0.12);
+    --karli-glass-bg-hover: rgba(255, 255, 255, 0.15);
+    --karli-glass-bg-active: rgba(255, 255, 255, 0.18);
+    --karli-glass-border: transparent;
     --karli-glass-ring: transparent;
     --karli-glass-shadow: none;
     --karli-glass-shadow-hover: none;
     --karli-glass-shadow-active: none;
     --karli-chrome-hover: rgba(255, 255, 255, 0.06);
-    --karli-icon: #8a8a8a;
-    --karli-icon-hover: #f2f2f2;
-    --karli-composer-bg: #1a1a1a;
+    --karli-icon: rgba(242, 247, 255, 0.56);
+    --karli-icon-hover: #ffffff;
+    --karli-composer-bg: #28292b;
     --karli-composer-shadow: none;
     --karli-composer-shadow-focus: 0 0 0 1px var(--karli-border-strong);
 
@@ -171,38 +171,38 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --karli-bg: #0e0e0e;
-  --karli-bg-canvas: #0e0e0e;
-  --karli-sidebar-bg: #121212;
-  --karli-topbar-bg: #0e0e0e;
-  --karli-surface: #161616;
-  --karli-surface-solid: #161616;
-  --karli-surface-subtle: #1c1c1c;
+  --karli-bg: #181819;
+  --karli-bg-canvas: #181819;
+  --karli-sidebar-bg: #111112;
+  --karli-topbar-bg: #181819;
+  --karli-surface: #1f1f20;
+  --karli-surface-solid: #1f1f20;
+  --karli-surface-subtle: #28292b;
   --karli-border: rgba(255, 255, 255, 0.08);
   --karli-border-strong: rgba(255, 255, 255, 0.14);
-  --karli-text: #f2f2f2;
-  --karli-text-muted: #a0a0a0;
-  --karli-text-subtle: #6e6e6e;
-  --karli-accent: #f2f2f2;
-  --karli-accent-fg: #0e0e0e;
-  --karli-karli-bubble: #191919;
-  --karli-karli-bubble-border: rgba(255, 255, 255, 0.06);
-  --karli-status-online: #22c55e;
-  --karli-status-warn: #f59e0b;
-  --karli-status-danger: #f87171;
-  --karli-status-info: #3b82f6;
-  --karli-glass-bg: rgba(255, 255, 255, 0.045);
-  --karli-glass-bg-hover: rgba(255, 255, 255, 0.08);
-  --karli-glass-bg-active: rgba(255, 255, 255, 0.06);
-  --karli-glass-border: rgba(255, 255, 255, 0.1);
+  --karli-text: #ffffff;
+  --karli-text-muted: rgba(242, 247, 255, 0.58);
+  --karli-text-subtle: rgba(241, 246, 255, 0.4);
+  --karli-accent: #ffffff;
+  --karli-accent-fg: #111112;
+  --karli-karli-bubble: #1f1f20;
+  --karli-karli-bubble-border: transparent;
+  --karli-status-online: #07b123;
+  --karli-status-warn: #f1916e;
+  --karli-status-danger: #fa4758;
+  --karli-status-info: #1793ff;
+  --karli-glass-bg: rgba(255, 255, 255, 0.12);
+  --karli-glass-bg-hover: rgba(255, 255, 255, 0.15);
+  --karli-glass-bg-active: rgba(255, 255, 255, 0.18);
+  --karli-glass-border: transparent;
   --karli-glass-ring: transparent;
   --karli-glass-shadow: none;
   --karli-glass-shadow-hover: none;
   --karli-glass-shadow-active: none;
   --karli-chrome-hover: rgba(255, 255, 255, 0.06);
-  --karli-icon: #8a8a8a;
-  --karli-icon-hover: #f2f2f2;
-  --karli-composer-bg: #1a1a1a;
+  --karli-icon: rgba(242, 247, 255, 0.56);
+  --karli-icon-hover: #ffffff;
+  --karli-composer-bg: #28292b;
   --karli-composer-shadow: none;
   --karli-composer-shadow-focus: 0 0 0 1px var(--karli-border-strong);
 

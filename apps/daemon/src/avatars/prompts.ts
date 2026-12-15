@@ -51,20 +51,21 @@ export const AVATAR_STATE_PLANS: Record<AvatarState, AvatarStatePlan> = {
   idle: {
     state: "idle",
     motion:
-      "The character sits calmly and breathes gently, blinks slowly once and makes a small, natural head tilt, then settles back.",
+      "The character faces the camera and does a warm, gentle happy side-to-side head sway: tilting right with happy squinting smiling eyes, swaying left with happy smiling eyes, then settling upright with bright friendly eyes.",
     durationS: 4,
   },
   thinking: {
     state: "thinking",
+    keyframeEdit: `Show the character facing forward levitating a glowing iridescent faceted purple-and-teal magical crystal orb hovering in front of its chest, with both front paws or hands raised gently on either side of the crystal casting a soft pastel glow. ${KEEP_IDENTICAL}`,
     motion:
-      "The character looks up and to one side in thought, eyes narrowing slightly, one paw rises to touch the chin, a slow thoughtful nod, then the paw lowers and it looks back at the camera.",
+      "The character waves both paws or hands gracefully around the levitating glowing iridescent crystal orb in front of its chest as a luminous swirling light ring orbits the crystal, lighting up its delighted curious face, then settles smoothly back.",
     durationS: 4,
   },
   working: {
     state: "working",
-    keyframeEdit: `Add a small open silver laptop in front of the character with its paws resting on the keyboard and its eyes looking down at the screen. ${KEEP_IDENTICAL}`,
+    keyframeEdit: `Turn the character into a charming 3/4 side-angle view facing right, wearing sleek matte silver over-ear headphones, with a small open silver laptop in front of it on the right and its paws or hands resting on the keyboard looking happily at the screen. ${KEEP_IDENTICAL}`,
     motion:
-      "The character types quickly and happily on the laptop, glances at the screen, gives small focused nods, its paws keep moving on the keys.",
+      "Seen from a 3/4 side angle wearing silver over-ear headphones, the character types busily and happily on the silver laptop keyboard, bobbing its head gently, glancing at the screen and blinking contentedly.",
     durationS: 4,
   },
   speaking: {
@@ -81,8 +82,9 @@ export const AVATAR_STATE_PLANS: Record<AvatarState, AvatarStatePlan> = {
   },
   happy: {
     state: "happy",
+    keyframeEdit: `Show the character facing forward with a delighted joyful smile holding two small festive silver-and-red party confetti poppers upright, one in each paw or hand at chest height. ${KEEP_IDENTICAL}`,
     motion:
-      "The character breaks into a big delighted smile, eyes squinting with joy, a small happy bounce, then settles back with a content smile.",
+      "The character breaks into a big delighted laughing smile with happy squinting eyes, lifts both paws holding the confetti poppers and pops them joyfully as colorful confetti bursts upward and flutters through the air, then lowers its paws back.",
     durationS: 4,
   },
   sleeping: {
@@ -101,7 +103,7 @@ export const AVATAR_STATE_PLANS: Record<AvatarState, AvatarStatePlan> = {
   connecting: {
     state: "connecting",
     motion:
-      "The character looks around curiously from side to side as if waiting for someone, with a small expectant blink, then looks back at the camera.",
+      "The character faces the camera with a warm happy squint-blink smile, raises one paw or hand up beside its face and waves hello cheerfully side-to-side twice, then smoothly lowers it back to neutral.",
     durationS: 4,
   },
 };
