@@ -73,6 +73,7 @@ async function main(): Promise<void> {
     computerDesktop: (params) => callDaemon("computer_desktop", params),
     computerBrowser: (params) => callDaemon("computer_browser", params),
     computerRequestSignIn: (params) => callDaemon("computer_request_sign_in", params),
+    macAppAction: (params) => callDaemon("mac_app_action", params),
     secretList: () => callDaemon("secret_list", {}),
     secretRequest: (params) => callDaemon("secret_request", params),
     pluginList: () => callDaemon("plugin_list", {}),

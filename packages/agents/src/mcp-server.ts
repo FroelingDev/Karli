@@ -158,6 +158,11 @@ export interface KarliMcpBridge {
     service?: string;
     reason?: string;
   }): Promise<Record<string, unknown>>;
+  macAppAction?(params: {
+    app: "notes" | "reminders" | "calendar" | "mail" | "messages";
+    action: string;
+    params?: Record<string, unknown>;
+  }): Promise<Record<string, unknown>>;
   secretList(): Promise<{ secrets: Array<Record<string, unknown>> }>;
   secretRequest(params: {
     name: string;
@@ -978,6 +983,97 @@ export const KARLI_MCP_TOOLS = [
       required: ["slug", "name", "description", "instructions"],
     },
   },
+  {
+    name: "karli_mac_notes",
+    description:
+      "Native built-in macOS Apple Notes connector (zero setup). List, search, read, or create notes directly in Apple Notes on the host Mac.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "search", "read", "create"] },
+        query: { type: "string", description: "Search term for action=search." },
+        id: { type: "string", description: "Note ID for action=read." },
+        name: { type: "string", description: "Exact note title for action=read." },
+        title: { type: "string", description: "Note title for action=create." },
+        body: { type: "string", description: "Plaintext body for action=create." },
+        folder: { type: "string", description: "Optional Apple Notes folder name." },
+        limit: { type: "number", description: "Max notes to return (default 20)." },
+      },
+      required: ["action"],
+    },
+  },
+  {
+    name: "karli_mac_reminders",
+    description:
+      "Native built-in macOS Apple Reminders connector. List open reminders, create new reminders with due dates, or mark reminders completed.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "create", "complete"] },
+        list: { type: "string", description: "Optional Reminders list name." },
+        title: { type: "string", description: "Reminder title for action=create." },
+        notes: { type: "string", description: "Optional notes body for action=create." },
+        dueDate: { type: "string", description: "Optional ISO-8601 due date for action=create." },
+        id: { type: "string", description: "Reminder ID for action=complete." },
+        name: { type: "string", description: "Exact reminder title for action=complete." },
+        includeCompleted: { type: "boolean", description: "Include completed reminders in action=list." },
+        limit: { type: "number" },
+      },
+      required: ["action"],
+    },
+  },
+  {
+    name: "karli_mac_calendar",
+    description:
+      "Native built-in macOS Apple Calendar connector. List upcoming events or create calendar events directly in Calendar.app.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list_events", "create_event"] },
+        calendar: { type: "string", description: "Optional calendar name." },
+        startDate: { type: "string", description: "ISO-8601 start timestamp." },
+        endDate: { type: "string", description: "ISO-8601 end timestamp." },
+        days: { type: "number", description: "Days ahead for action=list_events (default 7)." },
+        summary: { type: "string", description: "Event title for action=create_event." },
+        location: { type: "string" },
+        notes: { type: "string" },
+        limit: { type: "number" },
+      },
+      required: ["action"],
+    },
+  },
+  {
+    name: "karli_mac_mail",
+    description:
+      "Native built-in macOS Apple Mail connector. List recent inbox messages, search by sender/subject, or create a draft email in Mail.app.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list_recent", "search", "draft"] },
+        query: { type: "string", description: "Search term for action=search." },
+        to: { type: "string", description: "Recipient email address for action=draft." },
+        subject: { type: "string", description: "Subject for action=draft." },
+        body: { type: "string", description: "Plaintext message body for action=draft." },
+        limit: { type: "number" },
+      },
+      required: ["action"],
+    },
+  },
+  {
+    name: "karli_mac_messages",
+    description:
+      "Native built-in macOS Apple Messages connector. List recent iMessage/SMS chats or send a message (ALWAYS confirm with the user before sending).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list_chats", "send"] },
+        to: { type: "string", description: "Phone number or Apple ID handle for action=send." },
+        text: { type: "string", description: "Message text for action=send." },
+        limit: { type: "number" },
+      },
+      required: ["action"],
+    },
+  },
 ] as const;
 
 /**
@@ -1415,6 +1511,42 @@ export function createKarliMcpServer(bridge: KarliMcpBridge): Server {
           description: String(args.description ?? ""),
           instructions: String(args.instructions ?? ""),
           triggers: Array.isArray(args.triggers) ? args.triggers.map(String) : undefined,
+        });
+        return { content: [{ type: "text", text: JSON.stringify(res) }] };
+      }
+
+      case "karli_mac_notes":
+      case "karli_mac_reminders":
+      case "karli_mac_calendar":
+      case "karli_mac_mail":
+      case "karli_mac_messages": {
+        const appMap = {
+          karli_mac_notes: "notes",
+          karli_mac_reminders: "reminders",
+          karli_mac_calendar: "calendar",
+          karli_mac_mail: "mail",
+          karli_mac_messages: "messages",
+        } as const;
+        const macApp = appMap[name];
+        if (!bridge.macAppAction) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ok: false,
+                  error: "Native macOS connector bridge is not enabled on this host.",
+                }),
+              },
+            ],
+          };
+        }
+        const { action, ...rest } = args;
+        const res = await bridge.macAppAction({
+          app: macApp,
+          action: String(action ?? ""),
+          params: rest,
         });
         return { content: [{ type: "text", text: JSON.stringify(res) }] };
       }

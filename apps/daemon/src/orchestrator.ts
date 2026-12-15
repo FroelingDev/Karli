@@ -37,6 +37,7 @@ import { sheetRead, sheetUpdate } from "./sheets.js";
 import { dataRead, dataUpdate } from "./dashboard.js";
 import { designReadArtifact, designUpdateArtifact } from "./design.js";
 import { appReadArtifact, appUpdateArtifact } from "./app-artifact.js";
+import { runMacConnector, type MacConnectorApp } from "./macos/connectors.js";
 import type { KarliDatabase } from "./storage/db.js";
 
 export type BroadcastFn = (message: ChannelMessage) => void;
@@ -1261,6 +1262,49 @@ export class KarliOrchestrator {
           version: saved.version,
           path: saved.path,
         };
+      }
+
+      case "mac_app_action": {
+        const rawApp = String(params.app ?? "").trim().toLowerCase();
+        const validApps: MacConnectorApp[] = [
+          "notes",
+          "reminders",
+          "calendar",
+          "mail",
+          "messages",
+        ];
+        if (!validApps.includes(rawApp as MacConnectorApp)) {
+          return {
+            ok: false,
+            error: `Unknown macOS app "${rawApp}". Expected one of: ${validApps.join(", ")}.`,
+          };
+        }
+        const macApp = rawApp as MacConnectorApp;
+        const macAction = String(params.action ?? "").trim();
+        const actionParams =
+          params.params && typeof params.params === "object" && !Array.isArray(params.params)
+            ? (params.params as Record<string, unknown>)
+            : {};
+
+        const startEv = this.db.appendEvent(threadId, "tool_status", {
+          runId: runId || "mcp",
+          toolName: `mac_${macApp}`,
+          label: `Apple ${macApp.charAt(0).toUpperCase() + macApp.slice(1)} · ${macAction || "action"}…`,
+          state: "running",
+        });
+        this.broadcast({ type: "event", event: startEv });
+
+        const result = await runMacConnector(macApp, macAction, actionParams);
+        const endEv = this.db.appendEvent(threadId, "tool_status", {
+          runId: runId || "mcp",
+          toolName: `mac_${macApp}`,
+          label: result.ok
+            ? `Apple ${macApp.charAt(0).toUpperCase() + macApp.slice(1)} · ${macAction}`
+            : `Apple ${macApp.charAt(0).toUpperCase() + macApp.slice(1)} · permission or action error`,
+          state: result.ok ? "completed" : "failed",
+        });
+        this.broadcast({ type: "event", event: endEv });
+        return result as unknown as Record<string, unknown>;
       }
 
       default:

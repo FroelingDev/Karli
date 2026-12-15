@@ -35,6 +35,10 @@ import type {
   SurfaceTheme,
   ThemeMode,
 } from "../hooks/useAppearanceSettings.js";
+import type {
+  DaemonEndpointConfig,
+  DaemonEndpointTestResult,
+} from "../hooks/useDaemonConnection.js";
 import { AvatarStudio } from "./AvatarStudio.js";
 import type { ChannelTunnelStatus } from "./ChannelsDialog.js";
 import {
@@ -113,6 +117,12 @@ export interface SettingsModalProps {
   onOpenSchedulesPage: () => void;
   onOpenChannelsDialog: () => void;
   daemonUrl: string;
+  daemonEndpointConfig?: DaemonEndpointConfig;
+  onSaveDaemonEndpointConfig?: (next: DaemonEndpointConfig) => void;
+  onTestDaemonEndpoint?: (
+    url: string,
+    authToken: string,
+  ) => Promise<DaemonEndpointTestResult>;
   avatars: Avatar[];
 }
 
@@ -576,6 +586,9 @@ export function SettingsModal({
   onOpenSchedulesPage,
   onOpenChannelsDialog,
   daemonUrl,
+  daemonEndpointConfig,
+  onSaveDaemonEndpointConfig,
+  onTestDaemonEndpoint,
   avatars,
 }: SettingsModalProps): React.ReactElement {
   const [section, setSection] = React.useState<SettingsSectionId>(initialSection);
@@ -600,6 +613,19 @@ export function SettingsModal({
     daemonPid: number | null;
   } | null>(null);
   const [bgBusy, setBgBusy] = React.useState(false);
+  const [endpointMode, setEndpointMode] = React.useState<"local" | "remote">(
+    daemonEndpointConfig?.mode ?? "local",
+  );
+  const [remoteUrlDraft, setRemoteUrlDraft] = React.useState(
+    daemonEndpointConfig?.remoteUrl ?? "",
+  );
+  const [remoteTokenDraft, setRemoteTokenDraft] = React.useState(
+    daemonEndpointConfig?.authToken ?? "",
+  );
+  const [endpointTesting, setEndpointTesting] = React.useState(false);
+  const [endpointTestResult, setEndpointTestResult] =
+    React.useState<DaemonEndpointTestResult | null>(null);
+  const [notifTestSent, setNotifTestSent] = React.useState(false);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -607,12 +633,17 @@ export function SettingsModal({
       setSection(initialSection);
       setSearchQuery("");
       setSavedNotice(false);
+      setEndpointMode(daemonEndpointConfig?.mode ?? "local");
+      setRemoteUrlDraft(daemonEndpointConfig?.remoteUrl ?? "");
+      setRemoteTokenDraft(daemonEndpointConfig?.authToken ?? "");
+      setEndpointTestResult(null);
+      setNotifTestSent(false);
       window.karliDesktop
         ?.getBackgroundServiceStatus?.()
         .then((status) => setBgService(status))
         .catch(() => undefined);
     }
-  }, [open, initialSection]);
+  }, [open, initialSection, daemonEndpointConfig]);
 
   React.useEffect(() => {
     setModelDraft(modelSettings);
@@ -934,26 +965,168 @@ export function SettingsModal({
                 ) : null}
 
                 <div className="karli-t3-section">
+                  <h3 className="karli-t3-section-heading">
+                    24/7 Always-On Server (VPS or Mac mini)
+                  </h3>
+                  <div className="karli-t3-card">
+                    <div className="karli-t3-row karli-t3-row-stacked">
+                      <div className="karli-t3-row-copy">
+                        <strong>Daemon host mode</strong>
+                        <span>
+                          Run Karli locally on this Mac, or connect this Desktop app to an
+                          always-on 24/7 Karli daemon running on a Linux VPS or Mac mini so
+                          routines keep firing even when your MacBook lid is closed.
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                        <Button
+                          type="button"
+                          className={
+                            endpointMode === "local"
+                              ? "karli-glass-primary-btn karli-glass-pill"
+                              : "karli-glass-btn karli-glass-pill"
+                          }
+                          onClick={() => {
+                            setEndpointMode("local");
+                            setEndpointTestResult(null);
+                            onSaveDaemonEndpointConfig?.({
+                              mode: "local",
+                              remoteUrl: remoteUrlDraft,
+                              authToken: remoteTokenDraft,
+                            });
+                          }}
+                        >
+                          This Mac (Local)
+                        </Button>
+                        <Button
+                          type="button"
+                          className={
+                            endpointMode === "remote"
+                              ? "karli-glass-primary-btn karli-glass-pill"
+                              : "karli-glass-btn karli-glass-pill"
+                          }
+                          onClick={() => setEndpointMode("remote")}
+                        >
+                          Remote 24/7 Server
+                        </Button>
+                      </div>
+                    </div>
+
+                    {endpointMode === "remote" ? (
+                      <div className="karli-t3-row karli-t3-row-stacked">
+                        <div className="karli-t3-row-copy">
+                          <strong>Remote daemon URL &amp; Bearer token</strong>
+                          <p className="karli-t3-row-hint">
+                            Deploy with <code>infra/daemon/docker-compose.yml</code> or set{" "}
+                            <code>KARLI_HOST=0.0.0.0</code> + <code>KARLI_DAEMON_TOKEN</code>{" "}
+                            on your server (guide: <code>docs/self-host-24-7.md</code>).
+                          </p>
+                        </div>
+                        <div style={{ display: "grid", gap: 8, width: "100%", marginTop: 4 }}>
+                          <Input
+                            className="karli-input"
+                            aria-label="Remote daemon URL"
+                            placeholder="https://karli.yourdomain.com or http://mac-mini.tailnet:4821"
+                            value={remoteUrlDraft}
+                            onChange={(e) => setRemoteUrlDraft(e.target.value)}
+                          />
+                          <Input
+                            className="karli-input"
+                            aria-label="Remote daemon Bearer token"
+                            type="password"
+                            placeholder="KARLI_DAEMON_TOKEN (Bearer token)"
+                            value={remoteTokenDraft}
+                            onChange={(e) => setRemoteTokenDraft(e.target.value)}
+                          />
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <Button
+                              type="button"
+                              disabled={endpointTesting || !remoteUrlDraft.trim()}
+                              className="karli-glass-btn karli-glass-pill"
+                              onClick={() => {
+                                if (!onTestDaemonEndpoint) return;
+                                setEndpointTesting(true);
+                                setEndpointTestResult(null);
+                                onTestDaemonEndpoint(remoteUrlDraft, remoteTokenDraft)
+                                  .then((res) => setEndpointTestResult(res))
+                                  .finally(() => setEndpointTesting(false));
+                              }}
+                            >
+                              {endpointTesting ? "Testing…" : "Test connection"}
+                            </Button>
+                            <Button
+                              type="button"
+                              disabled={!remoteUrlDraft.trim()}
+                              className="karli-glass-primary-btn karli-glass-pill"
+                              onClick={() => {
+                                onSaveDaemonEndpointConfig?.({
+                                  mode: "remote",
+                                  remoteUrl: remoteUrlDraft,
+                                  authToken: remoteTokenDraft,
+                                });
+                              }}
+                            >
+                              Save &amp; Connect
+                            </Button>
+                            {endpointTestResult ? (
+                              <span
+                                style={{
+                                  fontSize: 12,
+                                  color: endpointTestResult.ok ? "#4ade80" : "#f87171",
+                                }}
+                              >
+                                {endpointTestResult.ok
+                                  ? `Connected to ${endpointTestResult.hostName ?? "remote host"} (${endpointTestResult.os ?? "linux"})`
+                                  : endpointTestResult.error}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="karli-t3-section">
                   <h3 className="karli-t3-section-heading">Notifications</h3>
                   <div className="karli-t3-card">
                     <div className="karli-t3-row">
                       <div className="karli-t3-row-copy">
-                        <strong>Desktop notifications</strong>
+                        <strong>Desktop notifications &amp; Dock badge</strong>
                         <span>
-                          Show macOS alerts when a scheduled Karli routine sends a proactive
-                          update.
+                          Show macOS alerts and badge the Dock when Karli sends a proactive
+                          routine update, finishes a long task, or asks you to Take Control to
+                          sign in while the window is hidden or unfocused.
                         </span>
                       </div>
-                      <Switch
-                        aria-label="Desktop notifications"
-                        checked={appearance.notificationsEnabled}
-                        onCheckedChange={(checked) =>
-                          onUpdateAppearance({ notificationsEnabled: checked })
-                        }
-                        className="karli-switch"
-                      >
-                        <SwitchThumb className="karli-switch-thumb" />
-                      </Switch>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                        <Button
+                          type="button"
+                          className="karli-glass-btn karli-glass-pill"
+                          style={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                          onClick={() => {
+                            window.karliDesktop
+                              ?.notify?.({
+                                title: "Karli",
+                                body: "Desktop notifications are active — you'll be alerted when routines check in.",
+                              })
+                              .then(() => setNotifTestSent(true))
+                              .catch(() => undefined);
+                          }}
+                        >
+                          {notifTestSent ? "Sent" : "Send test"}
+                        </Button>
+                        <Switch
+                          aria-label="Desktop notifications"
+                          checked={appearance.notificationsEnabled}
+                          onCheckedChange={(checked) =>
+                            onUpdateAppearance({ notificationsEnabled: checked })
+                          }
+                          className="karli-switch"
+                        >
+                          <SwitchThumb className="karli-switch-thumb" />
+                        </Switch>
+                      </div>
                     </div>
 
                     <div className="karli-t3-row">

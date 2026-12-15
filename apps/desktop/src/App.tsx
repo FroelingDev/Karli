@@ -86,6 +86,7 @@ import {
   type AppearanceSettings,
 } from "./hooks/useAppearanceSettings.js";
 import { useDaemonConnection } from "./hooks/useDaemonConnection.js";
+import { useDesktopNotifications } from "./hooks/useDesktopNotifications.js";
 import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
@@ -276,6 +277,10 @@ function KarliWorkspace({
   const {
     snapshot,
     daemonUrl,
+    daemonEndpointConfig,
+    updateDaemonEndpointConfig,
+    testDaemonEndpoint,
+    testMacConnector,
     hostName,
     activeSandboxTier,
     detectedAgents,
@@ -377,6 +382,17 @@ function KarliWorkspace({
       } else {
         setOpenArtifactId(null);
       }
+    },
+  });
+
+  useDesktopNotifications({
+    enabled: appearance.notificationsEnabled,
+    threads: snapshot.threads,
+    eventsByThread: snapshot.eventsByThread,
+    pendingSignInRequest,
+    onFocusThread: (threadId) => {
+      setActiveThreadId(threadId);
+      setActiveModal("none");
     },
   });
 
@@ -2411,6 +2427,9 @@ function KarliWorkspace({
         onOpenSchedulesPage={() => setActiveModal("schedules")}
         onOpenChannelsDialog={() => setChannelsOpen(true)}
         daemonUrl={daemonUrl}
+        daemonEndpointConfig={daemonEndpointConfig}
+        onSaveDaemonEndpointConfig={updateDaemonEndpointConfig}
+        onTestDaemonEndpoint={testDaemonEndpoint}
         avatars={avatars}
       />
 
@@ -2421,6 +2440,7 @@ function KarliWorkspace({
         catalog={pluginCatalog}
         composioReady={composioReady}
         composioManagedByEnv={composioManagedByEnv}
+        onTestMacConnector={testMacConnector}
         onSavePlugin={savePlugin}
         onConnectViaComposio={connectViaComposio}
         onTogglePlugin={togglePlugin}

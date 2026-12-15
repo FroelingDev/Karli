@@ -1,0 +1,27 @@
+services:
+  karli-daemon:
+    build:
+      context: ../..
+      dockerfile: infra/daemon/Dockerfile
+    container_name: karli-daemon
+    restart: unless-stopped
+    ports:
+      # Bind to loopback or your Tailscale IP when reverse-proxying with Caddy/Nginx
+      - "${KARLI_BIND_ADDR:-127.0.0.1}:4821:4821"
+    environment:
+      KARLI_HOST: "0.0.0.0"
+      KARLI_PORT: "4821"
+      KARLI_DATA_DIR: "/data"
+      # Generate with: openssl rand -hex 32
+      KARLI_DAEMON_TOKEN: "${KARLI_DAEMON_TOKEN:?Set KARLI_DAEMON_TOKEN in .env}"
+      COMPOSIO_API_KEY: "${COMPOSIO_API_KEY:-}"
+      FAL_KEY: "${FAL_KEY:-}"
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY:-}"
+    volumes:
+      - karli_data:/data
+      # Optional: mount Docker socket if you want the 24/7 daemon to boot Linux Virtual Computers
+      # - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  karli_data:

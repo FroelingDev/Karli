@@ -2,8 +2,24 @@ import electron = require("electron");
 
 electron.contextBridge.exposeInMainWorld("karliDesktop", {
   getDaemonInfo: () => electron.ipcRenderer.invoke("karli:get-daemon-info"),
-  notify: (payload: { title?: string; body: string }) =>
+  notify: (payload: { title?: string; body: string; threadId?: string; silent?: boolean }) =>
     electron.ipcRenderer.invoke("karli:notify", payload),
+  setBadgeCount: (count: number) =>
+    electron.ipcRenderer.invoke("karli:set-badge-count", count),
+  onFocusThread: (callback: (threadId: string) => void) => {
+    const listener = (_event: unknown, threadId: string) => callback(threadId);
+    electron.ipcRenderer.on("karli:focus-thread", listener);
+    return () => {
+      electron.ipcRenderer.removeListener("karli:focus-thread", listener);
+    };
+  },
+  onWindowFocus: (callback: () => void) => {
+    const listener = () => callback();
+    electron.ipcRenderer.on("karli:window-focus", listener);
+    return () => {
+      electron.ipcRenderer.removeListener("karli:window-focus", listener);
+    };
+  },
   getBackgroundServiceStatus: () =>
     electron.ipcRenderer.invoke("karli:get-background-service-status"),
   setKeepRunningInBackground: (enabled: boolean) =>

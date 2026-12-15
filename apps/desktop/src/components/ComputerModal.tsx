@@ -286,13 +286,15 @@ export function ComputerModal({
                 </div>
                 <h3>
                   {isLinuxMode
-                    ? status?.state === "docker-unavailable"
-                      ? "Docker Desktop is not running"
-                      : busyAction === "start"
-                        ? "Booting Ubuntu 24.04 Linux Desktop…"
-                        : "Linux Virtual Computer is sleeping"
+                    ? status?.state === "building"
+                      ? "Building Ubuntu 24.04 Linux Desktop image…"
+                      : status?.state === "starting" || busyAction === "start"
+                        ? "Launching container runtime & booting Linux VM…"
+                        : status?.state === "docker-unavailable"
+                          ? "Container runtime is offline"
+                          : "Linux Virtual Computer is sleeping"
                     : mode === "host-desktop"
-                      ? "Connected to Host Mac via agent-desktop"
+                      ? "Connected to Host Mac (Native + agent-browser)"
                       : "Running in Local Workspace Sandbox"}
                 </h3>
                 <p>
@@ -300,7 +302,7 @@ export function ComputerModal({
                     ? status?.lastError ||
                       "Start Karli's isolated Ubuntu 24.04 Linux desktop with Xvfb, Openbox, Vercel Labs agent-desktop, agent-browser, and live noVNC viewing."
                     : mode === "host-desktop"
-                      ? "Karli operates native apps on your Mac via the macOS Accessibility tree without taking over your cursor."
+                      ? "Karli uses native macOS Notes/Mail/Calendar/Reminders/Messages connectors plus local headed agent-browser sessions on this Mac."
                       : `Scoped local workspace at ${status?.workspaceDir ?? "workspace"}.`}
                 </p>
 
@@ -324,7 +326,13 @@ export function ComputerModal({
                     data-ready={status?.runtime ? "true" : "false"}
                   >
                     {status?.runtime ? <CheckGlassIcon size={12} /> : null}
-                    <span>{status?.runtime ? `Runtime: ${status.runtime}` : "Docker offline"}</span>
+                    <span>
+                      {status?.runtime
+                        ? `Runtime: ${status.runtime}`
+                        : status?.lastError?.includes("installed on this Mac")
+                          ? "Docker installed (stopped)"
+                          : "Docker offline"}
+                    </span>
                   </span>
                 </div>
 
@@ -336,9 +344,13 @@ export function ComputerModal({
                   >
                     <PlayGlassIcon size={14} />
                     <span>
-                      {busyAction === "start"
-                        ? "Building / Starting VM…"
-                        : "Boot Linux Virtual Computer"}
+                      {busyAction === "start" || status?.state === "building" || status?.state === "starting"
+                        ? status?.state === "building"
+                          ? "Building Linux VM image…"
+                          : "Starting runtime & VM…"
+                        : status?.lastError?.includes("installed on this Mac")
+                          ? "Start Docker & Boot Linux VM"
+                          : "Boot Linux Virtual Computer"}
                     </span>
                   </Button>
                 ) : null}

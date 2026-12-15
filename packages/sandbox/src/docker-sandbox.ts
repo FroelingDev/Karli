@@ -1,6 +1,8 @@
 import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, relative } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { resolveScopedPath } from "./path-guard.js";
 import type {
@@ -14,10 +16,31 @@ import type {
 const execFileAsync = promisify(execFile);
 
 export type ContainerRuntime = "apple-container" | "docker" | "podman";
+export type InstalledContainerApp = "apple-container" | "orbstack" | "docker-desktop";
 
 export interface DetectedContainerRuntime {
   available: boolean;
   runtime?: ContainerRuntime;
+  installedApp?: InstalledContainerApp | null;
+}
+
+async function hasBinary(bin: string): Promise<boolean> {
+  try {
+    await execFileAsync(process.platform === "win32" ? "where" : "which", [bin], {
+      timeout: 2000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function detectInstalledContainerApp(): Promise<InstalledContainerApp | null> {
+  if (process.platform !== "darwin") return null;
+  if (await hasBinary("container")) return "apple-container";
+  if (existsSync("/Applications/OrbStack.app")) return "orbstack";
+  if (existsSync("/Applications/Docker.app")) return "docker-desktop";
+  return null;
 }
 
 /**
@@ -28,7 +51,7 @@ export async function detectContainerRuntime(): Promise<DetectedContainerRuntime
   if (process.platform === "darwin") {
     try {
       await execFileAsync("container", ["system", "status"], { timeout: 2500 });
-      return { available: true, runtime: "apple-container" };
+      return { available: true, runtime: "apple-container", installedApp: "apple-container" };
     } catch {
       // Apple container CLI not installed or not started — check Docker/Podman
     }
@@ -42,7 +65,45 @@ export async function detectContainerRuntime(): Promise<DetectedContainerRuntime
       // Try next runtime
     }
   }
-  return { available: false };
+
+  const installedApp = await detectInstalledContainerApp();
+  return { available: false, installedApp };
+}
+
+/**
+ * Attempts to start an installed-but-stopped container runtime on macOS
+ * (Apple `container system start`, OrbStack, or Docker Desktop) and waits
+ * until the runtime responds or the timeout expires.
+ */
+export async function launchContainerRuntime(
+  timeoutMs = 45_000,
+): Promise<DetectedContainerRuntime> {
+  const initial = await detectContainerRuntime();
+  if (initial.available) return initial;
+
+  const installed = initial.installedApp ?? (await detectInstalledContainerApp());
+  if (!installed) return initial;
+
+  try {
+    if (installed === "apple-container") {
+      await execFileAsync("container", ["system", "start"], { timeout: 25_000 });
+    } else if (installed === "orbstack") {
+      await execFileAsync("open", ["-a", "OrbStack"], { timeout: 10_000 });
+    } else if (installed === "docker-desktop") {
+      await execFileAsync("open", ["-a", "Docker"], { timeout: 10_000 });
+    }
+  } catch {
+    // Even if launch returns non-zero (e.g. already starting), poll until ready
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const next = await detectContainerRuntime();
+    if (next.available) return next;
+    await delay(1_250);
+  }
+
+  return detectContainerRuntime();
 }
 
 export interface DockerSandboxOptions {

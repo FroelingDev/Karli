@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -43,6 +43,7 @@ import { AvatarStore } from "./avatars/store.js";
 import { KarliSupabaseTunnel, loadOrCreateHostIdentity } from "./channel-tunnel.js";
 import { ArtifactCollabHub, renderLiveCollabHtml } from "./collab-hub.js";
 import { KarliMemoryStore } from "./memory/memory-store.js";
+import { testMacConnectorAccess, type MacConnectorApp } from "./macos/connectors.js";
 import { KarliOrchestrator } from "./orchestrator.js";
 import {
   DEFAULT_COMPOSIO_PLUGIN_CONFIG,
@@ -55,6 +56,8 @@ import { KarliDatabase } from "./storage/db.js";
 
 export interface KarliDaemonOptions {
   port?: number;
+  host?: string;
+  authToken?: string;
   dataDir: string;
   workspaceDir?: string;
   hostId?: string;
@@ -237,6 +240,27 @@ export async function startKarliDaemon(
   });
   avatarPipeline.resume();
 
+  const bindHost = options.host?.trim() || "127.0.0.1";
+  const authToken = options.authToken?.trim() || null;
+
+  const isTokenValid = (candidate: string | null | undefined): boolean => {
+    if (!authToken) return true;
+    if (!candidate) return false;
+    const expectedBuf = Buffer.from(authToken, "utf8");
+    const actualBuf = Buffer.from(candidate, "utf8");
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return timingSafeEqual(expectedBuf, actualBuf);
+  };
+
+  const extractBearerToken = (req: IncomingMessage, url: URL): string | null => {
+    const header = req.headers.authorization;
+    if (typeof header === "string" && header.startsWith("Bearer ")) {
+      return header.slice("Bearer ".length).trim();
+    }
+    const queryToken = url.searchParams.get("token");
+    return queryToken ? queryToken.trim() : null;
+  };
+
   const server = createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
       sendJson(res, 204, {});
@@ -244,6 +268,15 @@ export async function startKarliDaemon(
     }
 
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+
+    // Enforce Bearer token auth for all /api/* endpoints when running in remote/24-7 mode
+    if (authToken && url.pathname.startsWith("/api/")) {
+      const provided = extractBearerToken(req, url);
+      if (!isTokenValid(provided)) {
+        sendJson(res, 401, { error: "Unauthorized: valid KARLI_DAEMON_TOKEN required" });
+        return;
+      }
+    }
 
     try {
       if (
@@ -269,10 +302,31 @@ export async function startKarliDaemon(
           hostId,
           hostName: hostname(),
           os: detectHostOs(),
+          bindHost,
+          authRequired: Boolean(authToken),
           activeSandboxTier: sandbox.tier,
           sandboxTiers,
           detectedAgents,
         });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/macos/test") {
+        const body = await readJsonBody(req);
+        const app = String(body.app ?? "").trim().toLowerCase() as MacConnectorApp;
+        const valid: MacConnectorApp[] = [
+          "notes",
+          "reminders",
+          "calendar",
+          "mail",
+          "messages",
+        ];
+        if (!valid.includes(app)) {
+          sendJson(res, 400, { error: "Invalid macOS app name" });
+          return;
+        }
+        const result = await testMacConnectorAccess(app);
+        sendJson(res, 200, result);
         return;
       }
 
@@ -1509,7 +1563,15 @@ export async function startKarliDaemon(
   });
 
   const wss = new WebSocketServer({ server, path: "/ws" });
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws, req) => {
+    if (authToken) {
+      const wsReqUrl = new URL(req.url ?? "/ws", "http://127.0.0.1");
+      const provided = extractBearerToken(req, wsReqUrl);
+      if (!isTokenValid(provided)) {
+        ws.close(4001, "Unauthorized");
+        return;
+      }
+    }
     sockets.add(ws);
 
     Promise.all([orchestrator.detectAgents(), detectAvailableSandboxTiers()])
@@ -1557,13 +1619,14 @@ export async function startKarliDaemon(
   });
 
   await new Promise<void>((resolve) => {
-    server.listen(options.port ?? 4821, "127.0.0.1", () => resolve());
+    server.listen(options.port ?? 4821, bindHost, () => resolve());
   });
 
   const addr = server.address() as AddressInfo;
   const port = addr.port;
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const wsUrl = `ws://127.0.0.1:${port}/ws`;
+  const publicHost = bindHost === "0.0.0.0" || bindHost === "::" ? "127.0.0.1" : bindHost;
+  const baseUrl = `http://${publicHost}:${port}`;
+  const wsUrl = `ws://${publicHost}:${port}/ws`;
 
   orchestrator.writeMcpConfig(baseUrl, mcpToken);
   scheduler.start();

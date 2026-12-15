@@ -335,6 +335,11 @@ rl.on("line", (line) => {
       "karli_skill_list",
       "karli_skill_read",
       "karli_skill_save",
+      "karli_mac_notes",
+      "karli_mac_reminders",
+      "karli_mac_calendar",
+      "karli_mac_mail",
+      "karli_mac_messages",
     ]);
 
     const registry = new AgentDriverRegistry();

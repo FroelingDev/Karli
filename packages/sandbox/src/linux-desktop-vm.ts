@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import type { VirtualComputerMode, VirtualComputerStatus } from "@karli/protocol";
 import {
   detectContainerRuntime,
+  launchContainerRuntime,
   type ContainerRuntime,
 } from "./docker-sandbox.js";
 import type { SandboxExecOptions, SandboxExecResult } from "./types.js";
@@ -226,6 +227,14 @@ export class LinuxVirtualComputer {
     const browserProfileDir = this.getBrowserProfileDir();
 
     if (!detectedRuntime.available || !detectedRuntime.runtime) {
+      const installedHint =
+        detectedRuntime.installedApp === "docker-desktop"
+          ? "Docker Desktop is installed on this Mac but not running. Click Boot Linux Virtual Computer to launch Docker Desktop automatically."
+          : detectedRuntime.installedApp === "orbstack"
+            ? "OrbStack is installed on this Mac but not running. Click Boot Linux Virtual Computer to start OrbStack automatically."
+            : detectedRuntime.installedApp === "apple-container"
+              ? "Apple container CLI is installed but not running. Click Boot Linux Virtual Computer to run `container system start` automatically."
+              : "No Linux container runtime detected. Start Docker Desktop (or install Apple `container` CLI for Docker-free macOS VMs) to boot Karli's Linux computer.";
       return {
         mode: this.mode,
         scope: "shared",
@@ -244,9 +253,7 @@ export class LinuxVirtualComputer {
         browserProfileDir,
         lastError:
           this.lastError ??
-          (this.mode === "linux-vm"
-            ? "No Linux container runtime detected. Start Docker Desktop (or install Apple `container` CLI for Docker-free macOS VMs) to boot Karli's Linux computer."
-            : null),
+          (this.mode === "linux-vm" ? installedHint : null),
       };
     }
 
@@ -326,11 +333,18 @@ export class LinuxVirtualComputer {
   private async doStart(): Promise<VirtualComputerStatus> {
     this.lastError = null;
     this.touchActivity();
-    const detected = await detectContainerRuntime();
+    let detected = await detectContainerRuntime();
+    if ((!detected.available || !detected.runtime) && detected.installedApp) {
+      this.starting = true;
+      this.onLifecycleChange?.();
+      detected = await launchContainerRuntime(45_000);
+      this.starting = false;
+    }
     if (!detected.available || !detected.runtime) {
       this.ready = false;
-      this.lastError =
-        "No Linux container runtime is running. Open Docker Desktop (or start Apple `container system start`) and click Boot again.";
+      this.lastError = detected.installedApp
+        ? `Started ${detected.installedApp === "docker-desktop" ? "Docker Desktop" : detected.installedApp}, waiting for engine readiness. Click Boot again once it finishes starting.`
+        : "No Linux container runtime is running. Open Docker Desktop (or install Apple `container` CLI) and click Boot again.";
       return this.getStatus();
     }
 

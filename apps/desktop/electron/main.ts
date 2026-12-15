@@ -316,6 +316,16 @@ function createWindow(): BrowserWindow {
     return { action: "allow" };
   });
 
+  win.on("focus", () => {
+    if (process.platform === "darwin") {
+      app.dock?.setBadge("");
+    }
+    app.setBadgeCount(0);
+    if (!win.isDestroyed()) {
+      win.webContents.send("karli:window-focus");
+    }
+  });
+
   const devUrl = process.env.KARLI_DEV_SERVER_URL;
   if (devUrl) {
     win.loadURL(devUrl).catch(console.error);
@@ -369,19 +379,35 @@ app.whenReady().then(async () => {
 
   ipcMain.handle(
     "karli:notify",
-    (_event, payload: { title?: string; body?: string }) => {
+    (
+      _event,
+      payload: { title?: string; body?: string; threadId?: string; silent?: boolean },
+    ) => {
       if (!Notification.isSupported()) return false;
       const notification = new Notification({
         title: payload.title || "Karli",
         body: payload.body || "",
+        silent: Boolean(payload.silent),
       });
       notification.on("click", () => {
         showOrCreateMainWindow();
+        if (payload.threadId && mainWindowRef && !mainWindowRef.isDestroyed()) {
+          mainWindowRef.webContents.send("karli:focus-thread", payload.threadId);
+        }
       });
       notification.show();
       return true;
     },
   );
+
+  ipcMain.handle("karli:set-badge-count", (_event, rawCount: number) => {
+    const count = Math.max(0, Math.floor(Number(rawCount) || 0));
+    if (process.platform === "darwin") {
+      app.dock?.setBadge(count > 0 ? String(count) : "");
+    }
+    app.setBadgeCount(count);
+    return count;
+  });
 
   ipcMain.handle("karli:export-pdf", (event, payload: unknown) => exportPdf(event.sender, payload));
   ipcMain.handle("karli:capture-deck", (_event, payload: unknown) => captureDeck(payload));

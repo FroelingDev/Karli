@@ -35,6 +35,9 @@ export interface ConnectAppsModalProps {
   catalog: PluginCatalogItem[];
   composioReady?: boolean;
   composioManagedByEnv?: boolean;
+  onTestMacConnector?: (
+    app: "notes" | "reminders" | "calendar" | "mail" | "messages",
+  ) => Promise<{ ok: boolean; error?: string; permissionHint?: string }>;
   onSavePlugin: (input: {
     slug: string;
     name: string;
@@ -127,6 +130,7 @@ export function ConnectAppsModal({
   onOpenChange,
   plugins,
   catalog,
+  onTestMacConnector,
   onSavePlugin,
   onConnectViaComposio,
   onTogglePlugin,
@@ -139,6 +143,11 @@ export function ConnectAppsModal({
   const [selectedItem, setSelectedItem] = React.useState<PluginCatalogItem | null>(null);
   const [customMode, setCustomMode] = React.useState(false);
   const [configDrawerOpen, setConfigDrawerOpen] = React.useState(false);
+  const [macTestStatus, setMacTestStatus] = React.useState<{
+    busy: boolean;
+    ok?: boolean;
+    message?: string;
+  }>({ busy: false });
   const [expandedSkillId, setExpandedSkillId] = React.useState<string | null>(null);
   const [connectingSlug, setConnectingSlug] = React.useState<string | null>(null);
 
@@ -197,6 +206,7 @@ export function ConnectAppsModal({
   };
 
   const openDetail = (item: PluginCatalogItem, openConfig = false) => {
+    setMacTestStatus({ busy: false });
     const existing = installedBySlug.get(item.slug);
     setSelectedItem(item);
     setCustomMode(false);
@@ -412,7 +422,9 @@ export function ConnectAppsModal({
         <div className="karli-connect-row-copy">
           <div className="karli-connect-row-title-line">
             <strong>{item.name}</strong>
-            {viaComposio ? (
+            {item.nativeBuiltIn ? (
+              <span className="karli-connect-skill-count">Native macOS</span>
+            ) : viaComposio ? (
               <span className="karli-connect-skill-count">via Composio</span>
             ) : (item.skills?.length ?? 0) > 0 ? (
               <span className="karli-connect-skill-count">
@@ -425,12 +437,16 @@ export function ConnectAppsModal({
         <Button
           disabled={isRowConnecting}
           className={
-            isConnected
+            item.nativeBuiltIn || isConnected
               ? "karli-glass-primary-btn karli-glass-pill karli-connect-btn"
               : "karli-glass-btn karli-glass-pill karli-connect-btn"
           }
           onClick={(e) => {
             e.stopPropagation();
+            if (item.nativeBuiltIn) {
+              openDetail(item);
+              return;
+            }
             if (!isConnected && item.composioToolkit) {
               handleQuickComposioConnect({
                 slug: item.slug,
@@ -444,7 +460,13 @@ export function ConnectAppsModal({
             openDetail(item);
           }}
         >
-          {isRowConnecting ? "Connecting…" : isConnected ? "Connected" : "Connect"}
+          {item.nativeBuiltIn
+            ? "Built-in"
+            : isRowConnecting
+              ? "Connecting…"
+              : isConnected
+                ? "Connected"
+                : "Connect"}
         </Button>
       </div>
     );
@@ -532,7 +554,44 @@ export function ConnectAppsModal({
               </div>
 
               <div className="karli-plugin-detail-actions">
-                {selectedInstalled ? (
+                {selectedItem.nativeBuiltIn ? (
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <span className="karli-plugin-configure-pill">
+                      <CheckGlassIcon size={13} />
+                      <span>Built-in</span>
+                    </span>
+                    {selectedItem.nativeMacApp && onTestMacConnector ? (
+                      <button
+                        type="button"
+                        disabled={macTestStatus.busy}
+                        className="karli-plugin-connect-cta"
+                        onClick={() => {
+                          const targetApp = selectedItem.nativeMacApp!;
+                          setMacTestStatus({ busy: true });
+                          onTestMacConnector(targetApp)
+                            .then((res) => {
+                              setMacTestStatus({
+                                busy: false,
+                                ok: res.ok,
+                                message: res.ok
+                                  ? `Connected natively to Apple ${selectedItem.name} on this Mac.`
+                                  : res.permissionHint || res.error || "Could not verify macOS access.",
+                              });
+                            })
+                            .catch((err) => {
+                              setMacTestStatus({
+                                busy: false,
+                                ok: false,
+                                message: err instanceof Error ? err.message : String(err),
+                              });
+                            });
+                        }}
+                      >
+                        {macTestStatus.busy ? "Testing…" : "Test macOS access"}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : selectedInstalled ? (
                   <>
                     <Switch
                       aria-label={`Toggle ${selectedItem.name}`}
@@ -595,6 +654,17 @@ export function ConnectAppsModal({
 
             {/* Clean 1-line description right below hero */}
             <p className="karli-plugin-detail-desc">{selectedItem.description}</p>
+            {selectedItem.nativeBuiltIn && macTestStatus.message ? (
+              <p
+                className="karli-plugin-detail-desc"
+                style={{
+                  color: macTestStatus.ok ? "#4ade80" : "#fbbf24",
+                  marginTop: -6,
+                }}
+              >
+                {macTestStatus.message}
+              </p>
+            ) : null}
 
             {/* Focused inline credential / endpoint drawer (shown on Connect or Configure) */}
             {configDrawerOpen ? (

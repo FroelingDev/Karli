@@ -58,7 +58,15 @@ declare global {
   interface Window {
     karliDesktop?: {
       getDaemonInfo: () => Promise<DaemonInfo | null>;
-      notify?: (payload: { title?: string; body: string }) => Promise<boolean>;
+      notify?: (payload: {
+        title?: string;
+        body: string;
+        threadId?: string;
+        silent?: boolean;
+      }) => Promise<boolean>;
+      setBadgeCount?: (count: number) => Promise<number>;
+      onFocusThread?: (callback: (threadId: string) => void) => () => void;
+      onWindowFocus?: (callback: () => void) => () => void;
       getBackgroundServiceStatus?: () => Promise<BackgroundServiceStatusInfo>;
       setKeepRunningInBackground?: (enabled: boolean) => Promise<BackgroundServiceStatusInfo>;
       setLaunchAgentEnabled?: (enabled: boolean) => Promise<BackgroundServiceStatusInfo>;
@@ -126,6 +134,8 @@ export interface PluginCatalogItem {
   tileKind?: "brand" | "messages" | "mail" | "notes" | "reminders" | "calendar" | "composio";
   featured?: boolean;
   recommended?: boolean;
+  nativeBuiltIn?: boolean;
+  nativeMacApp?: "notes" | "reminders" | "calendar" | "mail" | "messages";
   command?: string;
   args?: string[];
   defaultUrl?: string;
@@ -140,9 +150,29 @@ export interface PluginCatalogItem {
   };
 }
 
+export interface DaemonEndpointConfig {
+  mode: "local" | "remote";
+  remoteUrl: string;
+  authToken: string;
+}
+
+export interface DaemonEndpointTestResult {
+  ok: boolean;
+  hostName?: string;
+  os?: string;
+  authRequired?: boolean;
+  error?: string;
+}
+
 export interface UseDaemonConnectionResult {
   snapshot: KarliStateSnapshot;
   daemonUrl: string;
+  daemonEndpointConfig: DaemonEndpointConfig;
+  updateDaemonEndpointConfig: (next: DaemonEndpointConfig) => void;
+  testDaemonEndpoint: (url: string, authToken: string) => Promise<DaemonEndpointTestResult>;
+  testMacConnector: (
+    app: "notes" | "reminders" | "calendar" | "mail" | "messages",
+  ) => Promise<{ ok: boolean; error?: string; permissionHint?: string }>;
   hostName: string;
   activeSandboxTier: SandboxTier;
   detectedAgents: DetectedAgent[];
@@ -385,6 +415,54 @@ export interface UseDaemonConnectionResult {
 const DEFAULT_DAEMON_URL = "http://127.0.0.1:4821";
 const DEFAULT_WS_URL = "ws://127.0.0.1:4821/ws";
 const MODEL_SETTINGS_STORAGE_KEY = "karli_model_routing_settings_v1";
+const DAEMON_ENDPOINT_STORAGE_KEY = "karli_daemon_endpoint_v1";
+
+export const DEFAULT_DAEMON_ENDPOINT_CONFIG: DaemonEndpointConfig = {
+  mode: "local",
+  remoteUrl: "",
+  authToken: "",
+};
+
+export function normalizeDaemonBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
+}
+
+export function buildDaemonWsUrl(httpBaseUrl: string, authToken?: string): string {
+  const clean = normalizeDaemonBaseUrl(httpBaseUrl);
+  const wsBase = clean.startsWith("https://")
+    ? `wss://${clean.slice("https://".length)}`
+    : clean.startsWith("http://")
+      ? `ws://${clean.slice("http://".length)}`
+      : `ws://${clean}`;
+  const url = new URL(`${wsBase}/ws`);
+  if (authToken && authToken.trim()) {
+    url.searchParams.set("token", authToken.trim());
+  }
+  return url.toString();
+}
+
+export function loadDaemonEndpointConfig(): DaemonEndpointConfig {
+  try {
+    const raw = localStorage.getItem(DAEMON_ENDPOINT_STORAGE_KEY);
+    if (!raw) return DEFAULT_DAEMON_ENDPOINT_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<DaemonEndpointConfig>;
+    return {
+      mode: parsed.mode === "remote" ? "remote" : "local",
+      remoteUrl: typeof parsed.remoteUrl === "string" ? parsed.remoteUrl : "",
+      authToken: typeof parsed.authToken === "string" ? parsed.authToken : "",
+    };
+  } catch {
+    return DEFAULT_DAEMON_ENDPOINT_CONFIG;
+  }
+}
+
+export function saveDaemonEndpointConfig(config: DaemonEndpointConfig): void {
+  try {
+    localStorage.setItem(DAEMON_ENDPOINT_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadCachedModelSettings(): ModelRoutingSettings {
   try {
@@ -417,7 +495,22 @@ export function useDaemonConnection(
   onNavigatePageRef.current = options.onNavigatePage;
   onOpenArtifactRef.current = options.onOpenArtifact;
 
+  const [daemonEndpointConfig, setDaemonEndpointConfig] =
+    React.useState<DaemonEndpointConfig>(() => loadDaemonEndpointConfig());
   const [daemonUrl, setDaemonUrl] = React.useState(DEFAULT_DAEMON_URL);
+  const daemonAuthTokenRef = React.useRef<string>(
+    daemonEndpointConfig.mode === "remote" ? daemonEndpointConfig.authToken.trim() : "",
+  );
+
+  const daemonFetch = React.useCallback((input: string, init?: RequestInit) => {
+    const token = daemonAuthTokenRef.current;
+    if (!token) return globalThis.fetch(input, init);
+    const headers = new Headers(init?.headers ?? {});
+    if (!headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    return globalThis.fetch(input, { ...init, headers });
+  }, []);
   const [hostName, setHostName] = React.useState("Local Host");
   const [activeSandboxTier, setActiveSandboxTier] =
     React.useState<SandboxTier>("local-workspace");
@@ -462,11 +555,19 @@ export function useDaemonConnection(
       let baseUrl = DEFAULT_DAEMON_URL;
       let wsUrl = DEFAULT_WS_URL;
 
-      if (window.karliDesktop) {
-        const info = await window.karliDesktop.getDaemonInfo();
-        if (info) {
-          baseUrl = info.url;
-          wsUrl = info.wsUrl;
+      if (daemonEndpointConfig.mode === "remote" && daemonEndpointConfig.remoteUrl.trim()) {
+        baseUrl = normalizeDaemonBaseUrl(daemonEndpointConfig.remoteUrl);
+        const token = daemonEndpointConfig.authToken.trim();
+        daemonAuthTokenRef.current = token;
+        wsUrl = buildDaemonWsUrl(baseUrl, token);
+      } else {
+        daemonAuthTokenRef.current = "";
+        if (window.karliDesktop) {
+          const info = await window.karliDesktop.getDaemonInfo();
+          if (info) {
+            baseUrl = info.url;
+            wsUrl = info.wsUrl;
+          }
         }
       }
       daemonUrlRef.current = baseUrl;
@@ -490,19 +591,19 @@ export function useDaemonConnection(
           pluginsResp,
           secretsResp,
         ] = await Promise.all([
-          fetch(`${baseUrl}/health`),
-          fetch(`${baseUrl}/api/threads`),
-          fetch(`${baseUrl}/api/schedules`),
-          fetch(`${baseUrl}/api/channel/status`),
-          fetch(`${baseUrl}/api/settings/models`),
-          fetch(`${baseUrl}/api/artifacts`),
-          fetch(`${baseUrl}/api/teams`),
-          fetch(`${baseUrl}/api/spaces`),
-          fetch(`${baseUrl}/api/skills`),
-          fetch(`${baseUrl}/api/memory`),
-          fetch(`${baseUrl}/api/computer/status`),
-          fetch(`${baseUrl}/api/plugins`),
-          fetch(`${baseUrl}/api/secrets`),
+          daemonFetch(`${baseUrl}/health`),
+          daemonFetch(`${baseUrl}/api/threads`),
+          daemonFetch(`${baseUrl}/api/schedules`),
+          daemonFetch(`${baseUrl}/api/channel/status`),
+          daemonFetch(`${baseUrl}/api/settings/models`),
+          daemonFetch(`${baseUrl}/api/artifacts`),
+          daemonFetch(`${baseUrl}/api/teams`),
+          daemonFetch(`${baseUrl}/api/spaces`),
+          daemonFetch(`${baseUrl}/api/skills`),
+          daemonFetch(`${baseUrl}/api/memory`),
+          daemonFetch(`${baseUrl}/api/computer/status`),
+          daemonFetch(`${baseUrl}/api/plugins`),
+          daemonFetch(`${baseUrl}/api/secrets`),
         ]);
 
         if (!cancelled && teamsResp.ok) {
@@ -548,7 +649,7 @@ export function useDaemonConnection(
 
         if (!cancelled) {
           // Separate request so an older daemon without avatar routes never blocks startup.
-          void fetch(`${baseUrl}/api/avatars`)
+          void daemonFetch(`${baseUrl}/api/avatars`)
             .then(async (resp) => {
               if (!resp.ok || cancelled) return;
               const data = (await resp.json()) as { avatars?: Avatar[] };
@@ -629,7 +730,7 @@ export function useDaemonConnection(
           }
           if (threads[0]) {
             setActiveThreadId((prev) => prev ?? threads[0]!.id);
-            const evResp = await fetch(`${baseUrl}/api/threads/${threads[0].id}/events?since=0`);
+            const evResp = await daemonFetch(`${baseUrl}/api/threads/${threads[0].id}/events?since=0`);
             if (evResp.ok) {
               const { events, artifacts } = (await evResp.json()) as {
                 events: KarliEvent[];
@@ -739,13 +840,13 @@ export function useDaemonConnection(
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [store]);
+  }, [store, daemonEndpointConfig, daemonFetch]);
 
   // Load events and artifacts when switching threads
   React.useEffect(() => {
     if (!activeThreadId) return;
     const since = store.getLastSeq(activeThreadId);
-    fetch(`${daemonUrlRef.current}/api/threads/${activeThreadId}/events?since=${since}`)
+    daemonFetch(`${daemonUrlRef.current}/api/threads/${activeThreadId}/events?since=${since}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { events?: KarliEvent[]; artifacts?: Artifact[] } | null) => {
         if (!data) return;
@@ -765,7 +866,7 @@ export function useDaemonConnection(
       driver: AgentDriverId = "direct-api",
       title = "New conversation",
     ): Promise<Thread | null> => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/threads`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/threads`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, activeDriver: driver }),
@@ -784,7 +885,7 @@ export function useDaemonConnection(
       threadId: string,
       patch: { title?: string; pinned?: boolean; archived?: boolean },
     ) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/threads/${threadId}`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/threads/${threadId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
@@ -798,7 +899,7 @@ export function useDaemonConnection(
 
   const deleteThread = React.useCallback(
     async (threadId: string) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/threads/${threadId}`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/threads/${threadId}`, {
         method: "DELETE",
       });
       if (!resp.ok) return;
@@ -843,7 +944,7 @@ export function useDaemonConnection(
     }
     const contentBase64 = btoa(binary);
 
-    const resp = await fetch(`${daemonUrlRef.current}/api/attachments`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/attachments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -890,7 +991,7 @@ export function useDaemonConnection(
   );
 
   const fetchArtifactVersions = React.useCallback(async (artifactId: string) => {
-    const resp = await fetch(
+    const resp = await daemonFetch(
       `${daemonUrlRef.current}/api/artifacts/${artifactId}/versions`,
     );
     if (!resp.ok) return [];
@@ -913,7 +1014,7 @@ export function useDaemonConnection(
       peopleWithAccess?: ArtifactAccessEntry[];
       designSystemId?: string | null;
     }): Promise<Artifact | null> => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/artifacts`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/artifacts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -943,7 +1044,7 @@ export function useDaemonConnection(
         designSystemId?: string | null;
       },
     ): Promise<Artifact | null> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}`,
         {
           method: "PATCH",
@@ -987,7 +1088,7 @@ export function useDaemonConnection(
 
   const deleteArtifact = React.useCallback(
     async (artifactId: string) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}`,
         { method: "DELETE" },
       );
@@ -1002,7 +1103,7 @@ export function useDaemonConnection(
       artifactId: string,
       options?: { title?: string; teamId?: string | null },
     ): Promise<Artifact | null> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}/duplicate`,
         {
           method: "POST",
@@ -1023,7 +1124,7 @@ export function useDaemonConnection(
 
   const restoreArtifactVersion = React.useCallback(
     async (artifactId: string, version: number): Promise<Artifact | null> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}/restore`,
         {
           method: "POST",
@@ -1044,7 +1145,7 @@ export function useDaemonConnection(
 
   const fetchArtifactComments = React.useCallback(
     async (artifactId: string): Promise<ArtifactComment[]> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}/comments`,
       );
       if (!resp.ok) return [];
@@ -1068,7 +1169,7 @@ export function useDaemonConnection(
         aiStatus?: ArtifactComment["aiStatus"];
       },
     ): Promise<ArtifactComment | null> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}/comments`,
         {
           method: "POST",
@@ -1100,7 +1201,7 @@ export function useDaemonConnection(
         toggleReaction?: { emoji: string; authorName: string };
       },
     ) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}/comments/${encodeURIComponent(commentId)}`,
         {
           method: "PATCH",
@@ -1124,7 +1225,7 @@ export function useDaemonConnection(
 
   const deleteArtifactComment = React.useCallback(
     async (artifactId: string, commentId: string) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/artifacts/${encodeURIComponent(artifactId)}/comments/${encodeURIComponent(commentId)}`,
         { method: "DELETE" },
       );
@@ -1141,7 +1242,7 @@ export function useDaemonConnection(
       description?: string;
       ownerName?: string;
     }): Promise<Team | null> => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/teams`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/teams`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1160,7 +1261,7 @@ export function useDaemonConnection(
       memberName?: string;
       email?: string;
     }): Promise<Team> => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/teams/join`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/teams/join`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1181,7 +1282,7 @@ export function useDaemonConnection(
       teamId: string,
       input: { name: string; email?: string; role?: TeamRole },
     ): Promise<Team | null> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/teams/${encodeURIComponent(teamId)}/members`,
         {
           method: "POST",
@@ -1199,7 +1300,7 @@ export function useDaemonConnection(
 
   const removeTeamMember = React.useCallback(
     async (teamId: string, memberId: string) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`,
         { method: "DELETE" },
       );
@@ -1213,7 +1314,7 @@ export function useDaemonConnection(
 
   const deleteTeam = React.useCallback(
     async (teamId: string) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/teams/${encodeURIComponent(teamId)}`,
         { method: "DELETE" },
       );
@@ -1277,7 +1378,7 @@ export function useDaemonConnection(
   );
 
   const refreshSchedules = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/schedules`);
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/schedules`);
     if (!resp.ok) return;
     const data = (await resp.json()) as { schedules?: Schedule[] };
     setSchedules(data.schedules ?? []);
@@ -1291,7 +1392,7 @@ export function useDaemonConnection(
       goal: string;
       misfirePolicy?: MisfirePolicy;
     }) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/schedules`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/schedules`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1305,7 +1406,7 @@ export function useDaemonConnection(
 
   const toggleSchedule = React.useCallback(
     async (scheduleId: string, enabled: boolean) => {
-      await fetch(`${daemonUrlRef.current}/api/schedules/${scheduleId}/toggle`, {
+      await daemonFetch(`${daemonUrlRef.current}/api/schedules/${scheduleId}/toggle`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled }),
@@ -1317,7 +1418,7 @@ export function useDaemonConnection(
 
   const runScheduleNow = React.useCallback(
     async (scheduleId: string) => {
-      await fetch(`${daemonUrlRef.current}/api/schedules/${scheduleId}/run-now`, {
+      await daemonFetch(`${daemonUrlRef.current}/api/schedules/${scheduleId}/run-now`, {
         method: "POST",
       });
       await refreshSchedules();
@@ -1327,7 +1428,7 @@ export function useDaemonConnection(
 
   const deleteSchedule = React.useCallback(
     async (scheduleId: string) => {
-      await fetch(`${daemonUrlRef.current}/api/schedules/${scheduleId}`, {
+      await daemonFetch(`${daemonUrlRef.current}/api/schedules/${scheduleId}`, {
         method: "DELETE",
       });
       await refreshSchedules();
@@ -1343,7 +1444,7 @@ export function useDaemonConnection(
       refreshToken: string;
       userId: string;
     }) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/channel/connect`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/channel/connect`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1358,7 +1459,7 @@ export function useDaemonConnection(
   );
 
   const disconnectChannel = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/channel/disconnect`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/channel/disconnect`, {
       method: "POST",
     });
     if (resp.ok) {
@@ -1375,7 +1476,7 @@ export function useDaemonConnection(
       } catch {
         // Ignore storage quota issues
       }
-      const resp = await fetch(`${daemonUrlRef.current}/api/settings/models`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/settings/models`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(validated),
@@ -1394,7 +1495,7 @@ export function useDaemonConnection(
   );
 
   const refreshAgents = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/health`);
+    const resp = await daemonFetch(`${daemonUrlRef.current}/health`);
     if (!resp.ok) return;
     const health = (await resp.json()) as {
       hostName?: string;
@@ -1407,7 +1508,7 @@ export function useDaemonConnection(
   }, []);
 
   const setComputerMode = React.useCallback(async (mode: VirtualComputerMode) => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/computer/mode`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/computer/mode`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mode }),
@@ -1419,7 +1520,7 @@ export function useDaemonConnection(
   }, []);
 
   const setComputerHumanControl = React.useCallback(async (humanControl: boolean) => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/computer/control`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/computer/control`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ humanControl }),
@@ -1431,7 +1532,7 @@ export function useDaemonConnection(
   }, []);
 
   const completeComputerSignIn = React.useCallback(async (requestId: string) => {
-    await fetch(
+    await daemonFetch(
       `${daemonUrlRef.current}/api/computer/sign-in/${encodeURIComponent(requestId)}/complete`,
       { method: "POST" },
     );
@@ -1439,7 +1540,7 @@ export function useDaemonConnection(
   }, []);
 
   const cancelComputerSignIn = React.useCallback(async (requestId: string) => {
-    await fetch(
+    await daemonFetch(
       `${daemonUrlRef.current}/api/computer/sign-in/${encodeURIComponent(requestId)}/cancel`,
       { method: "POST" },
     );
@@ -1447,7 +1548,7 @@ export function useDaemonConnection(
   }, []);
 
   const startComputer = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/computer/start`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/computer/start`, {
       method: "POST",
     });
     if (resp.ok) {
@@ -1457,7 +1558,7 @@ export function useDaemonConnection(
   }, []);
 
   const stopComputer = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/computer/stop`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/computer/stop`, {
       method: "POST",
     });
     if (resp.ok) {
@@ -1467,7 +1568,7 @@ export function useDaemonConnection(
   }, []);
 
   const restartComputer = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/computer/restart`, {
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/computer/restart`, {
       method: "POST",
     });
     if (resp.ok) {
@@ -1477,7 +1578,7 @@ export function useDaemonConnection(
   }, []);
 
   const fetchComputerScreenshot = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/computer/screenshot`);
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/computer/screenshot`);
     if (!resp.ok) return null;
     const data = (await resp.json()) as {
       screenshot?: { dataUrl: string; capturedAt: string } | null;
@@ -1501,7 +1602,7 @@ export function useDaemonConnection(
       secretName?: string;
       secretValue?: string;
     }) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/plugins`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/plugins`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1535,7 +1636,7 @@ export function useDaemonConnection(
       category?: string;
       apiKey?: string;
     }): Promise<{ connectUrl?: string }> => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/plugins/composio/connect`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/plugins/composio/connect`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1563,7 +1664,7 @@ export function useDaemonConnection(
   );
 
   const togglePlugin = React.useCallback(async (idOrSlug: string, enabled: boolean) => {
-    const resp = await fetch(
+    const resp = await daemonFetch(
       `${daemonUrlRef.current}/api/plugins/${encodeURIComponent(idOrSlug)}/toggle`,
       {
         method: "POST",
@@ -1578,7 +1679,7 @@ export function useDaemonConnection(
   }, []);
 
   const deletePlugin = React.useCallback(async (idOrSlug: string) => {
-    const resp = await fetch(
+    const resp = await daemonFetch(
       `${daemonUrlRef.current}/api/plugins/${encodeURIComponent(idOrSlug)}`,
       { method: "DELETE" },
     );
@@ -1597,7 +1698,7 @@ export function useDaemonConnection(
       username?: string;
       requestId?: string;
     }) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/secrets`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/secrets`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1614,7 +1715,7 @@ export function useDaemonConnection(
   );
 
   const revealSecret = React.useCallback(async (idOrName: string): Promise<string | null> => {
-    const resp = await fetch(
+    const resp = await daemonFetch(
       `${daemonUrlRef.current}/api/secrets/${encodeURIComponent(idOrName)}/reveal`,
       { method: "POST" },
     );
@@ -1624,7 +1725,7 @@ export function useDaemonConnection(
   }, []);
 
   const deleteSecret = React.useCallback(async (idOrName: string) => {
-    const resp = await fetch(
+    const resp = await daemonFetch(
       `${daemonUrlRef.current}/api/secrets/${encodeURIComponent(idOrName)}`,
       { method: "DELETE" },
     );
@@ -1635,7 +1736,7 @@ export function useDaemonConnection(
   }, []);
 
   const cancelSecretRequest = React.useCallback(async (requestId: string) => {
-    await fetch(
+    await daemonFetch(
       `${daemonUrlRef.current}/api/secrets/requests/${encodeURIComponent(requestId)}/cancel`,
       { method: "POST" },
     );
@@ -1643,7 +1744,7 @@ export function useDaemonConnection(
   }, []);
 
   const refreshMemory = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/memory`);
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/memory`);
     if (resp.ok) {
       const data = (await resp.json()) as { files?: KarliMemoryFileInfo[] };
       setMemoryFiles(data.files ?? []);
@@ -1652,7 +1753,7 @@ export function useDaemonConnection(
 
   const saveMemoryFile = React.useCallback(
     async (file: KarliMemoryFileInfo["file"], content: string) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/memory`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/memory`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file, content, mode: "replace" }),
@@ -1666,7 +1767,7 @@ export function useDaemonConnection(
   );
 
   const refreshSkills = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/skills`);
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/skills`);
     if (resp.ok) {
       const data = (await resp.json()) as { skills?: KarliSkillInfo[] };
       setSkills(data.skills ?? []);
@@ -1680,7 +1781,7 @@ export function useDaemonConnection(
       description: string;
       instructions: string;
     }) => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/skills`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/skills`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1694,7 +1795,7 @@ export function useDaemonConnection(
 
   const deleteSkill = React.useCallback(
     async (slug: string) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/skills/${encodeURIComponent(slug)}`,
         { method: "DELETE" },
       );
@@ -1707,7 +1808,7 @@ export function useDaemonConnection(
 
   const compactThread = React.useCallback(
     async (threadId: string) => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/threads/${encodeURIComponent(threadId)}/compact`,
         { method: "POST" },
       );
@@ -1739,7 +1840,7 @@ export function useDaemonConnection(
       computerLabel?: string;
       seedMemory?: string;
     }): Promise<Space | null> => {
-      const resp = await fetch(`${daemonUrlRef.current}/api/spaces`, {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/spaces`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -1763,7 +1864,7 @@ export function useDaemonConnection(
         computerLabel?: string;
       },
     ): Promise<Space | null> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/spaces/${encodeURIComponent(spaceId)}`,
         {
           method: "PATCH",
@@ -1782,7 +1883,7 @@ export function useDaemonConnection(
 
   const deleteSpace = React.useCallback(
     async (spaceId: string): Promise<void> => {
-      const resp = await fetch(
+      const resp = await daemonFetch(
         `${daemonUrlRef.current}/api/spaces/${encodeURIComponent(spaceId)}`,
         { method: "DELETE" },
       );
@@ -1795,15 +1896,94 @@ export function useDaemonConnection(
   );
 
   const refreshSpaces = React.useCallback(async () => {
-    const resp = await fetch(`${daemonUrlRef.current}/api/spaces`);
+    const resp = await daemonFetch(`${daemonUrlRef.current}/api/spaces`);
     if (!resp.ok) return;
     const data = (await resp.json()) as { spaces?: Space[] };
     store.setSpaces(data.spaces ?? []);
   }, [store]);
 
+  const updateDaemonEndpointConfig = React.useCallback((next: DaemonEndpointConfig) => {
+    const cleaned: DaemonEndpointConfig = {
+      mode: next.mode === "remote" ? "remote" : "local",
+      remoteUrl: normalizeDaemonBaseUrl(next.remoteUrl),
+      authToken: next.authToken.trim(),
+    };
+    saveDaemonEndpointConfig(cleaned);
+    daemonAuthTokenRef.current = cleaned.mode === "remote" ? cleaned.authToken : "";
+    setDaemonEndpointConfig(cleaned);
+  }, []);
+
+  const testDaemonEndpoint = React.useCallback(
+    async (rawUrl: string, rawToken: string): Promise<DaemonEndpointTestResult> => {
+      const base = normalizeDaemonBaseUrl(rawUrl);
+      if (!base) return { ok: false, error: "Server URL is required." };
+      try {
+        const token = rawToken.trim();
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+
+        const healthResp = await globalThis.fetch(`${base}/health`, { headers });
+        if (!healthResp.ok) {
+          return { ok: false, error: `Server responded with HTTP ${healthResp.status}` };
+        }
+        const health = (await healthResp.json()) as {
+          hostName?: string;
+          os?: string;
+          authRequired?: boolean;
+        };
+        // Also verify auth token against a protected /api endpoint
+        const authCheck = await globalThis.fetch(`${base}/api/threads`, { headers });
+        if (authCheck.status === 401) {
+          return {
+            ok: false,
+            hostName: health.hostName,
+            os: health.os,
+            authRequired: true,
+            error: "Connected to server, but Bearer token was rejected (401 Unauthorized).",
+          };
+        }
+        if (!authCheck.ok) {
+          return { ok: false, error: `API check failed with HTTP ${authCheck.status}` };
+        }
+        return {
+          ok: true,
+          hostName: health.hostName,
+          os: health.os,
+          authRequired: Boolean(health.authRequired),
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : "Could not reach server.",
+        };
+      }
+    },
+    [],
+  );
+
+  const testMacConnector = React.useCallback(
+    async (app: "notes" | "reminders" | "calendar" | "mail" | "messages") => {
+      const resp = await daemonFetch(`${daemonUrlRef.current}/api/macos/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ app }),
+      });
+      return (await resp.json()) as {
+        ok: boolean;
+        error?: string;
+        permissionHint?: string;
+      };
+    },
+    [daemonFetch],
+  );
+
   return {
     snapshot,
     daemonUrl,
+    daemonEndpointConfig,
+    updateDaemonEndpointConfig,
+    testDaemonEndpoint,
+    testMacConnector,
     hostName,
     activeSandboxTier,
     detectedAgents,

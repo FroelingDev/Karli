@@ -28,6 +28,8 @@ export interface PluginCatalogTemplate {
   tileKind?: "brand" | "messages" | "mail" | "notes" | "reminders" | "calendar" | "composio";
   featured?: boolean;
   recommended?: boolean;
+  nativeBuiltIn?: boolean;
+  nativeMacApp?: "notes" | "reminders" | "calendar" | "mail" | "messages";
   command?: string;
   args?: string[];
   defaultUrl?: string;
@@ -614,7 +616,7 @@ export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
       envKey: "BW_SESSION",
     },
   },
-  // Native macOS Connectors ("This Mac" section)
+  // Native macOS Connectors ("This Mac" section — baked directly into Karli's daemon & MCP server via JXA)
   {
     slug: "mac-messages",
     name: "Messages",
@@ -622,10 +624,10 @@ export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
     description: "Read and reply to texts directly in Apple Messages on this Mac.",
     category: "mac",
     transport: "stdio",
+    nativeBuiltIn: true,
+    nativeMacApp: "messages",
     tileKind: "messages",
     tileBg: "linear-gradient(180deg, #4ade80 0%, #16a34a 100%)",
-    command: "npx",
-    args: ["-y", "agent-desktop", "mcp"],
     skills: [
       {
         id: "messages-read",
@@ -646,10 +648,10 @@ export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
     description: "Search mail and draft replies inside Apple Mail on this Mac.",
     category: "mac",
     transport: "stdio",
+    nativeBuiltIn: true,
+    nativeMacApp: "mail",
     tileKind: "mail",
     tileBg: "linear-gradient(180deg, #38bdf8 0%, #2563eb 100%)",
-    command: "npx",
-    args: ["-y", "agent-desktop", "mcp"],
     skills: [
       {
         id: "mail-search",
@@ -670,10 +672,10 @@ export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
     description: "Find and save notes directly in Apple Notes on this Mac.",
     category: "mac",
     transport: "stdio",
+    nativeBuiltIn: true,
+    nativeMacApp: "notes",
     tileKind: "notes",
     tileBg: "linear-gradient(180deg, #facc15 0%, #eab308 100%)",
-    command: "npx",
-    args: ["-y", "agent-desktop", "mcp"],
     skills: [
       {
         id: "notes-search",
@@ -694,10 +696,10 @@ export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
     description: "Set and check reminders synced across your Apple devices.",
     category: "mac",
     transport: "stdio",
+    nativeBuiltIn: true,
+    nativeMacApp: "reminders",
     tileKind: "reminders",
     tileBg: "linear-gradient(180deg, #fb7185 0%, #e11d48 100%)",
-    command: "npx",
-    args: ["-y", "agent-desktop", "mcp"],
     skills: [
       {
         id: "reminders-list",
@@ -718,10 +720,10 @@ export const PLUGIN_CATALOG_TEMPLATES: PluginCatalogTemplate[] = [
     description: "See your day and add events in Apple Calendar on this Mac.",
     category: "mac",
     transport: "stdio",
+    nativeBuiltIn: true,
+    nativeMacApp: "calendar",
     tileKind: "calendar",
     tileBg: "linear-gradient(180deg, #ef4444 0%, #b91c1c 100%)",
-    command: "npx",
-    args: ["-y", "agent-desktop", "mcp"],
     skills: [
       {
         id: "calendar-agenda",

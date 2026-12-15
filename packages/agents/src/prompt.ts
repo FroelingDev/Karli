@@ -55,6 +55,7 @@ export function buildKarliSystemPrompt(options: KarliPromptOptions): string {
         "2. **Honor & evolve Soul:** Follow `SOUL.md` for tone, voice, and values. If the user asks you to change how you communicate or behave, update `SOUL.md` via `karli_memory_write`.",
         "3. **Auto-improve via Skills:** Before running a multi-step workflow that matches a skill listed below, call `karli_skill_read` to follow the proven playbook. Whenever you figure out a repeatable workflow, fix a tricky failure, or receive user feedback on how to do a recurring task better, call `karli_skill_save` to create or upgrade that skill so you automatically improve next time.",
         "4. **Artifacts stay in Main:** Create/open artifacts in the current Main conversation — never invent a separate chat per artifact.",
+        "5. **Native macOS apps are baked in:** On macOS, use `karli_mac_notes`, `karli_mac_reminders`, `karli_mac_calendar`, `karli_mac_mail`, and `karli_mac_messages` directly for Apple Notes, Reminders, Calendar, Mail, and Messages (always confirm with the user before sending an iMessage).",
       ].join("\n"),
     );
   }
