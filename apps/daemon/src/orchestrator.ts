@@ -8,6 +8,10 @@ import {
 import {
   ModelRoutingSettingsSchema,
   type AgentDriverId,
+  type ApprovalCategory,
+  type ApprovalDecision,
+  type ApprovalRequest,
+  type ApprovalRiskLevel,
   type Artifact,
   type ArtifactCategory,
   type ChannelCommand,
@@ -37,6 +41,7 @@ import { sheetRead, sheetUpdate } from "./sheets.js";
 import { dataRead, dataUpdate } from "./dashboard.js";
 import { designReadArtifact, designUpdateArtifact } from "./design.js";
 import { appReadArtifact, appUpdateArtifact } from "./app-artifact.js";
+import { ApprovalManager } from "./approvals/approval-manager.js";
 import { runMacConnector, type MacConnectorApp } from "./macos/connectors.js";
 import type { KarliDatabase } from "./storage/db.js";
 
@@ -50,6 +55,23 @@ interface ActiveRun {
   messagesSentViaMcp: number;
   sentMcpTexts: string[];
   silent: boolean;
+  readyEmitted: boolean;
+}
+
+interface TurnAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  storagePath: string;
+  sizeBytes?: number;
+}
+
+interface PendingTurn {
+  prompt: string;
+  overrideDriver?: AgentDriverId;
+  attachments: TurnAttachment[];
+  userEventId: string;
+  generation: number;
 }
 
 function normalizeMessageText(text: string): string {
@@ -85,11 +107,14 @@ export class KarliOrchestrator {
   readonly virtualComputer?: LinuxVirtualComputer;
   readonly vault?: KarliSecretsVault;
   readonly collabHub?: ArtifactCollabHub;
+  readonly approvalManager: ApprovalManager;
   private readonly dataDir: string;
   private readonly workspaceDir: string;
   private readonly broadcast: BroadcastFn;
   private readonly activeRuns = new Map<string, ActiveRun>();
   private readonly threadQueues = new Map<string, Promise<void>>();
+  private readonly pendingTurns = new Map<string, PendingTurn[]>();
+  private readonly threadRunGeneration = new Map<string, number>();
   private readonly pendingSecretRequests = new Map<
     string,
     {
@@ -134,6 +159,14 @@ export class KarliOrchestrator {
     this.dataDir = options.dataDir;
     this.workspaceDir = options.workspaceDir;
     this.broadcast = options.broadcast;
+    this.approvalManager = new ApprovalManager({
+      onRequested: (request) => {
+        this.broadcast({ type: "approval_requested", request });
+      },
+      onResolved: (request) => {
+        this.broadcast({ type: "approval_resolved", request });
+      },
+    });
   }
 
   attachScheduler(scheduler: KarliScheduler): void {
@@ -228,6 +261,17 @@ export class KarliOrchestrator {
     return this.pendingSignIns.values().next().value?.request ?? null;
   }
 
+  listApprovals(threadId?: string): ApprovalRequest[] {
+    return this.approvalManager.listApprovals(threadId);
+  }
+
+  resolveApproval(
+    approvalId: string,
+    decision: ApprovalDecision,
+  ): ApprovalRequest | null {
+    return this.approvalManager.resolveApproval(approvalId, decision);
+  }
+
   async resolvePendingSignIn(requestId: string, completed: boolean): Promise<boolean> {
     const entry = this.pendingSignIns.get(requestId);
     if (!entry) return false;
@@ -294,10 +338,31 @@ export class KarliOrchestrator {
       }
 
       case "cancel_run": {
+        const nextGeneration = (this.threadRunGeneration.get(command.threadId) ?? 0) + 1;
+        this.threadRunGeneration.set(command.threadId, nextGeneration);
+        this.pendingTurns.delete(command.threadId);
+        this.approvalManager.cancelPendingForThread(command.threadId);
+
         const active = this.activeRuns.get(command.threadId);
         if (active) {
           active.abortController.abort();
+          active.readyEmitted = true;
         }
+
+        if (this.db.getThread(command.threadId)) {
+          const readyEvent = this.db.appendEvent(command.threadId, "tool_status", {
+            runId: active?.runId ?? "cancel",
+            toolName: "turn",
+            label: "Ready",
+            state: "completed",
+          });
+          this.broadcast({ type: "event", event: readyEvent });
+        }
+        return null;
+      }
+
+      case "resolve_approval": {
+        this.approvalManager.resolveApproval(command.approvalId, command.decision);
         return null;
       }
 
@@ -395,6 +460,9 @@ export class KarliOrchestrator {
 
     switch (action) {
       case "send_message": {
+        if (active?.abortController.signal.aborted) {
+          return { ok: false, aborted: true };
+        }
         const text = String(params.text ?? "").trim();
         if (!text) return { ok: false };
         const driver = active?.driver ?? this.db.getThread(threadId)?.activeDriver ?? "direct-api";
@@ -1208,6 +1276,72 @@ export class KarliOrchestrator {
         };
       }
 
+      case "request_approval": {
+        const actionName = String(params.action ?? "").trim() || "sensitive_action";
+        const title = String(params.title ?? "").trim() || actionName;
+        const description = String(params.description ?? "").trim() || title;
+        const target =
+          typeof params.target === "string" && params.target.trim()
+            ? params.target.trim()
+            : undefined;
+        const rawRisk = String(params.risk ?? "medium");
+        const risk: ApprovalRiskLevel =
+          rawRisk === "low" || rawRisk === "high" ? rawRisk : "medium";
+        const rawCategory = String(params.category ?? "external");
+        const category: ApprovalCategory =
+          rawCategory === "communication" ||
+          rawCategory === "purchase" ||
+          rawCategory === "destructive" ||
+          rawCategory === "system"
+            ? rawCategory
+            : "external";
+        const details =
+          params.details && typeof params.details === "object"
+            ? Object.fromEntries(
+                Object.entries(params.details as Record<string, unknown>).map(([k, v]) => [
+                  k,
+                  String(v ?? ""),
+                ]),
+              )
+            : undefined;
+
+        const statusEv = this.db.appendEvent(threadId, "tool_status", {
+          runId,
+          toolName: "karli_request_approval",
+          label: `Waiting for approval: ${title}`,
+          state: "running",
+        });
+        this.broadcast({ type: "event", event: statusEv });
+
+        const resolved = await this.approvalManager.requestApproval({
+          threadId,
+          action: actionName,
+          title,
+          description,
+          target,
+          risk,
+          category,
+          details,
+        });
+
+        const approved =
+          resolved.status === "approved" || resolved.status === "approved_for_thread";
+
+        const doneEv = this.db.appendEvent(threadId, "tool_status", {
+          runId,
+          toolName: "karli_request_approval",
+          label: approved ? `Approved: ${title}` : `Not approved: ${title}`,
+          state: "completed",
+        });
+        this.broadcast({ type: "event", event: doneEv });
+
+        return {
+          approved,
+          status: resolved.status,
+          approvalId: resolved.id,
+        };
+      }
+
       case "plugin_list": {
         return { plugins: this.db.listPlugins() };
       }
@@ -1420,6 +1554,7 @@ export class KarliOrchestrator {
       messagesSentViaMcp: 0,
       sentMcpTexts: [],
       silent: false,
+      readyEmitted: false,
     };
     this.activeRuns.set(threadId, activeRun);
 
@@ -1472,9 +1607,11 @@ export class KarliOrchestrator {
             signal: abortController.signal,
             callbacks: {
               onDelta: (delta) => {
+                if (abortController.signal.aborted) return;
                 this.broadcast({ type: "stream_delta", threadId, runId, delta });
               },
               onMessage: (text, opts) => {
+                if (abortController.signal.aborted) return;
                 activeRun.messagesSentViaMcp += 1;
                 activeRun.sentMcpTexts.push(text);
                 const msgEvent = this.db.appendEvent(threadId, "karli_message", {
@@ -1486,6 +1623,7 @@ export class KarliOrchestrator {
                 this.broadcast({ type: "event", event: msgEvent });
               },
               onToolStatus: (status) => {
+                if (abortController.signal.aborted) return;
                 const statusEvent = this.db.appendEvent(threadId, "tool_status", {
                   runId,
                   toolName: status.toolName,
@@ -1496,6 +1634,7 @@ export class KarliOrchestrator {
                 this.broadcast({ type: "event", event: statusEvent });
               },
               onArtifact: (incoming) => {
+                if (abortController.signal.aborted) return;
                 const existing = this.db.getArtifact(incoming.id);
                 const persisted = existing
                   ? this.db.updateArtifact({
@@ -1535,6 +1674,10 @@ export class KarliOrchestrator {
         }
       }
 
+      if (abortController.signal.aborted) {
+        return;
+      }
+
       if (lastError) {
         throw lastError;
       }
@@ -1558,20 +1701,27 @@ export class KarliOrchestrator {
       this.broadcast({ type: "event", event: firedEvent });
       this.compactThreadIfNeeded(threadId);
     } catch (err) {
-      const notice = this.db.appendEvent(threadId, "system_notice", {
-        level: "error",
-        message: `Scheduled run "${schedule.name}" failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
-      this.broadcast({ type: "event", event: notice });
+      if (!abortController.signal.aborted) {
+        const notice = this.db.appendEvent(threadId, "system_notice", {
+          level: "error",
+          message: `Scheduled run "${schedule.name}" failed: ${err instanceof Error ? err.message : String(err)}`,
+        });
+        this.broadcast({ type: "event", event: notice });
+      }
     } finally {
-      const doneEvent = this.db.appendEvent(threadId, "tool_status", {
-        runId,
-        toolName: "turn",
-        label: "Ready",
-        state: "completed",
-      });
-      this.broadcast({ type: "event", event: doneEvent });
-      this.activeRuns.delete(threadId);
+      if (!activeRun.readyEmitted && this.db.getThread(threadId)) {
+        activeRun.readyEmitted = true;
+        const doneEvent = this.db.appendEvent(threadId, "tool_status", {
+          runId,
+          toolName: "turn",
+          label: "Ready",
+          state: "completed",
+        });
+        this.broadcast({ type: "event", event: doneEvent });
+      }
+      if (this.activeRuns.get(threadId) === activeRun) {
+        this.activeRuns.delete(threadId);
+      }
     }
   }
 
@@ -1579,34 +1729,8 @@ export class KarliOrchestrator {
     threadId: string,
     prompt: string,
     overrideDriver?: AgentDriverId,
-    attachments: Array<{
-      id: string;
-      name: string;
-      mimeType: string;
-      storagePath: string;
-      sizeBytes?: number;
-    }> = [],
+    attachments: TurnAttachment[] = [],
   ): void {
-    const prev = this.threadQueues.get(threadId) ?? Promise.resolve();
-    const next = prev
-      .catch(() => undefined)
-      .then(() => this.runTurn(threadId, prompt, overrideDriver, attachments));
-
-    this.threadQueues.set(threadId, next);
-  }
-
-  private async runTurn(
-    threadId: string,
-    prompt: string,
-    overrideDriver?: AgentDriverId,
-    attachments: Array<{
-      id: string;
-      name: string;
-      mimeType: string;
-      storagePath: string;
-      sizeBytes?: number;
-    }> = [],
-  ): Promise<void> {
     let thread = this.db.getThread(threadId);
     if (!thread) {
       thread = this.db.createThread({
@@ -1618,16 +1742,124 @@ export class KarliOrchestrator {
       this.db.updateThreadTitle(threadId, prompt.slice(0, 48));
     }
 
-    const driverId = overrideDriver ?? thread.activeDriver;
     if (overrideDriver && overrideDriver !== thread.activeDriver) {
       this.db.updateThreadDriver(threadId, overrideDriver);
     }
 
+    // Persist and broadcast user_message immediately before waiting on any active turn
+    // so mid-run follow-ups appear in the chat stream without blocking.
     const userEvent = this.db.appendEvent(threadId, "user_message", {
       text: prompt,
       attachments,
     });
     this.broadcast({ type: "event", event: userEvent });
+
+    const generation = this.threadRunGeneration.get(threadId) ?? 0;
+    const queue = this.pendingTurns.get(threadId) ?? [];
+    queue.push({
+      prompt,
+      overrideDriver,
+      attachments,
+      userEventId: userEvent.id,
+      generation,
+    });
+    this.pendingTurns.set(threadId, queue);
+
+    const prev = this.threadQueues.get(threadId) ?? Promise.resolve();
+    const next: Promise<void> = prev
+      .catch(() => undefined)
+      .then(() => this.drainPendingTurns(threadId, generation))
+      .finally(() => {
+        if (this.threadQueues.get(threadId) === next) {
+          this.threadQueues.delete(threadId);
+        }
+      });
+
+    this.threadQueues.set(threadId, next);
+  }
+
+  private async drainPendingTurns(
+    threadId: string,
+    scheduledGeneration: number,
+  ): Promise<void> {
+    const currentGeneration = this.threadRunGeneration.get(threadId) ?? 0;
+    if (currentGeneration !== scheduledGeneration) {
+      return;
+    }
+
+    const queued = this.pendingTurns.get(threadId);
+    if (!queued || queued.length === 0) {
+      return;
+    }
+
+    const matching = queued.filter((item) => item.generation === currentGeneration);
+    this.pendingTurns.delete(threadId);
+    if (matching.length === 0) {
+      return;
+    }
+
+    const combinedPrompt = matching.map((item) => item.prompt).join("\n\n");
+    const combinedAttachments = matching.flatMap((item) => item.attachments);
+    let overrideDriver: AgentDriverId | undefined;
+    for (const item of matching) {
+      if (item.overrideDriver) {
+        overrideDriver = item.overrideDriver;
+      }
+    }
+
+    await this.runTurn(threadId, combinedPrompt, overrideDriver, combinedAttachments, {
+      persistedUserEventId: matching[matching.length - 1]!.userEventId,
+      generation: currentGeneration,
+    });
+  }
+
+  private async runTurn(
+    threadId: string,
+    prompt: string,
+    overrideDriver?: AgentDriverId,
+    attachments: TurnAttachment[] = [],
+    options?: {
+      persistedUserEventId?: string;
+      generation?: number;
+    },
+  ): Promise<void> {
+    if (
+      options?.generation !== undefined &&
+      (this.threadRunGeneration.get(threadId) ?? 0) !== options.generation
+    ) {
+      return;
+    }
+
+    let thread = this.db.getThread(threadId);
+    if (!thread) {
+      if (options?.persistedUserEventId) {
+        return;
+      }
+      thread = this.db.createThread({
+        id: threadId,
+        activeDriver: overrideDriver ?? "direct-api",
+        title: prompt.slice(0, 48),
+      });
+    } else if (
+      !options?.persistedUserEventId &&
+      thread.lastSeq === 0 &&
+      thread.title === "New conversation"
+    ) {
+      this.db.updateThreadTitle(threadId, prompt.slice(0, 48));
+    }
+
+    const driverId = overrideDriver ?? thread.activeDriver;
+    if (overrideDriver && overrideDriver !== thread.activeDriver) {
+      this.db.updateThreadDriver(threadId, overrideDriver);
+    }
+
+    if (!options?.persistedUserEventId) {
+      const userEvent = this.db.appendEvent(threadId, "user_message", {
+        text: prompt,
+        attachments,
+      });
+      this.broadcast({ type: "event", event: userEvent });
+    }
 
     const candidateChain = this.buildCandidateChain(driverId);
 
@@ -1651,6 +1883,7 @@ export class KarliOrchestrator {
       messagesSentViaMcp: 0,
       sentMcpTexts: [],
       silent: false,
+      readyEmitted: false,
     };
     this.activeRuns.set(threadId, activeRun);
 
@@ -1751,6 +1984,7 @@ export class KarliOrchestrator {
             signal: abortController.signal,
             callbacks: {
               onDelta: (delta) => {
+                if (abortController.signal.aborted) return;
                 this.broadcast({
                   type: "stream_delta",
                   threadId,
@@ -1759,6 +1993,7 @@ export class KarliOrchestrator {
                 });
               },
               onMessage: (text, opts) => {
+                if (abortController.signal.aborted) return;
                 activeRun.messagesSentViaMcp += 1;
                 activeRun.sentMcpTexts.push(text);
                 const msgEvent = this.db.appendEvent(threadId, "karli_message", {
@@ -1770,6 +2005,7 @@ export class KarliOrchestrator {
                 this.broadcast({ type: "event", event: msgEvent });
               },
               onToolStatus: (status) => {
+                if (abortController.signal.aborted) return;
                 const statusEvent = this.db.appendEvent(threadId, "tool_status", {
                   runId,
                   toolName: status.toolName,
@@ -1780,6 +2016,7 @@ export class KarliOrchestrator {
                 this.broadcast({ type: "event", event: statusEvent });
               },
               onArtifact: (incoming) => {
+                if (abortController.signal.aborted) return;
                 const existing = this.db.getArtifact(incoming.id);
                 const persisted = existing
                   ? this.db.updateArtifact({
@@ -1819,6 +2056,10 @@ export class KarliOrchestrator {
         }
       }
 
+      if (abortController.signal.aborted) {
+        return;
+      }
+
       if (lastError) {
         throw lastError;
       }
@@ -1834,20 +2075,27 @@ export class KarliOrchestrator {
       }
       this.compactThreadIfNeeded(threadId);
     } catch (err) {
-      const notice = this.db.appendEvent(threadId, "system_notice", {
-        level: "error",
-        message: err instanceof Error ? err.message : String(err),
-      });
-      this.broadcast({ type: "event", event: notice });
+      if (!abortController.signal.aborted) {
+        const notice = this.db.appendEvent(threadId, "system_notice", {
+          level: "error",
+          message: err instanceof Error ? err.message : String(err),
+        });
+        this.broadcast({ type: "event", event: notice });
+      }
     } finally {
-      const doneEvent = this.db.appendEvent(threadId, "tool_status", {
-        runId,
-        toolName: "turn",
-        label: "Ready",
-        state: "completed",
-      });
-      this.broadcast({ type: "event", event: doneEvent });
-      this.activeRuns.delete(threadId);
+      if (!activeRun.readyEmitted && this.db.getThread(threadId)) {
+        activeRun.readyEmitted = true;
+        const doneEvent = this.db.appendEvent(threadId, "tool_status", {
+          runId,
+          toolName: "turn",
+          label: "Ready",
+          state: "completed",
+        });
+        this.broadcast({ type: "event", event: doneEvent });
+      }
+      if (this.activeRuns.get(threadId) === activeRun) {
+        this.activeRuns.delete(threadId);
+      }
     }
   }
 }

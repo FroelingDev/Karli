@@ -7,26 +7,40 @@ import {
   ArrowRightGlassIcon,
   BackGlassIcon,
   BrandGlassIcon,
+  DesktopGlassIcon,
   EyeSlashGlassIcon,
   LockGlassIcon,
   MailGlassIcon,
   PreviewGlassIcon,
+  ServerGlassIcon,
   ShieldCheckGlassIcon,
 } from "./GlassIcons.js";
 import { KarliAvatar } from "./KarliAvatar.js";
 import { DEFAULT_KARLI_AVATAR } from "./defaultAvatar.js";
 
-export type AuthView = "signin" | "signup" | "forgot-password" | "verify-email";
+export type AuthView =
+  | "signin"
+  | "signup"
+  | "forgot-password"
+  | "verify-email"
+  | "self-host";
 
 export interface AuthScreenProps {
   auth: SupabaseAuthState;
+  onContinueLocal?: () => void;
+  onConnectSelfHosted?: (input: { url: string; authToken: string }) => void;
 }
 
 /**
- * Full-window Muse-inspired authentication gate for Karli Desktop.
- * Requires a valid Supabase Auth session before entering the workspace.
+ * Full-window Muse-inspired authentication & connection gate for Karli.
+ * Supports Karli Cloud (Supabase sign-in + auto-provisioned Railway daemon),
+ * Local Mac mode (no account required), and Self-Hosted server mode.
  */
-export function AuthScreen({ auth }: AuthScreenProps): React.ReactElement {
+export function AuthScreen({
+  auth,
+  onContinueLocal,
+  onConnectSelfHosted,
+}: AuthScreenProps): React.ReactElement {
   const [view, setView] = React.useState<AuthView>("signin");
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -35,6 +49,10 @@ export function AuthScreen({ auth }: AuthScreenProps): React.ReactElement {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [info, setInfo] = React.useState<string | null>(null);
+
+  // Self-hosted server fields (Railway / VPS)
+  const [selfHostUrl, setSelfHostUrl] = React.useState("");
+  const [selfHostToken, setSelfHostToken] = React.useState("");
 
   // Fallback setup fields shown only if VITE_SUPABASE_* env vars are absent
   const [setupUrl, setSetupUrl] = React.useState(auth.supabaseUrl);
@@ -123,6 +141,26 @@ export function AuthScreen({ auth }: AuthScreenProps): React.ReactElement {
     auth.updateConfig(setupUrl, setupKey);
   };
 
+  const handleConnectSelfHost = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const cleaned = selfHostUrl.trim().replace(/\/+$/, "");
+    if (!cleaned) {
+      setError("Enter your Karli daemon server URL (e.g. https://my-karli.up.railway.app).");
+      return;
+    }
+    try {
+      const parsed = new URL(cleaned);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        throw new Error("URL must start with http:// or https://");
+      }
+    } catch {
+      setError("Enter a valid http:// or https:// server URL.");
+      return;
+    }
+    onConnectSelfHosted?.({ url: cleaned, authToken: selfHostToken.trim() });
+  };
+
   const projectLabel = React.useMemo(() => {
     try {
       const host = new URL(auth.supabaseUrl).hostname;
@@ -153,7 +191,68 @@ export function AuthScreen({ auth }: AuthScreenProps): React.ReactElement {
             <span className="karli-auth-brand-wordmark">Karli</span>
           </div>
 
-          {!auth.configured ? (
+          {view === "self-host" ? (
+            <section className="karli-auth-card" aria-label="Connect self-hosted server">
+              <button
+                type="button"
+                className="karli-auth-back-btn"
+                onClick={() => switchView("signin")}
+              >
+                <BackGlassIcon size={14} />
+                <span>Back</span>
+              </button>
+
+              <header className="karli-auth-card-head">
+                <h1 className="karli-auth-title">Connect your server</h1>
+                <p className="karli-auth-subtitle">
+                  Point Karli at your own Railway, Docker, or VPS daemon instance. No cloud account required.
+                </p>
+              </header>
+
+              <form className="karli-auth-form" onSubmit={handleConnectSelfHost}>
+                <Field name="selfHostUrl" className="karli-auth-field">
+                  <FieldLabel className="karli-auth-label">Server URL</FieldLabel>
+                  <Input
+                    type="url"
+                    autoFocus
+                    placeholder="https://my-karli.up.railway.app"
+                    value={selfHostUrl}
+                    onChange={(e) => setSelfHostUrl(e.target.value)}
+                    className="karli-auth-input"
+                    required
+                  />
+                </Field>
+
+                <Field name="selfHostToken" className="karli-auth-field">
+                  <FieldLabel className="karli-auth-label">
+                    Daemon token (KARLI_DAEMON_TOKEN)
+                  </FieldLabel>
+                  <Input
+                    type="password"
+                    placeholder="Optional bearer token"
+                    value={selfHostToken}
+                    onChange={(e) => setSelfHostToken(e.target.value)}
+                    className="karli-auth-input"
+                  />
+                </Field>
+
+                {error ? (
+                  <div className="karli-auth-alert" data-tone="error" role="alert">
+                    {error}
+                  </div>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  className="karli-glass-primary-btn karli-auth-submit"
+                  disabled={!selfHostUrl.trim()}
+                >
+                  <span>Connect server</span>
+                  <ArrowRightGlassIcon size={14} />
+                </Button>
+              </form>
+            </section>
+          ) : !auth.configured ? (
             <section className="karli-auth-card" aria-label="Connect Supabase">
               <header className="karli-auth-card-head">
                 <h1 className="karli-auth-title">Connect Supabase</h1>
@@ -489,6 +588,36 @@ export function AuthScreen({ auth }: AuthScreenProps): React.ReactElement {
             </section>
           )}
 
+          {view !== "self-host" && (onContinueLocal || onConnectSelfHosted) ? (
+            <div className="karli-auth-selfhost-strip" aria-label="Self-hosted and local options">
+              <div className="karli-auth-divider">
+                <span>or run open-source without an account</span>
+              </div>
+              <div className="karli-auth-selfhost-actions">
+                {onContinueLocal ? (
+                  <Button
+                    type="button"
+                    className="karli-glass-btn karli-auth-selfhost-btn"
+                    onClick={onContinueLocal}
+                  >
+                    <DesktopGlassIcon size={15} />
+                    <span>Use locally on this Mac</span>
+                  </Button>
+                ) : null}
+                {onConnectSelfHosted ? (
+                  <Button
+                    type="button"
+                    className="karli-glass-btn karli-auth-selfhost-btn"
+                    onClick={() => switchView("self-host")}
+                  >
+                    <ServerGlassIcon size={15} />
+                    <span>Connect my own server</span>
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           {/* Subtle Security & Connection Trust Strip */}
           <div className="karli-auth-trust-strip">
             <span className="karli-auth-trust-item">
@@ -528,6 +657,113 @@ export function AuthLoadingScreen(): React.ReactElement {
             />
           </div>
           <span className="karli-auth-loading-copy">Checking your session…</span>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export interface CloudProvisioningScreenProps {
+  status: "checking" | "provisioning" | "error";
+  daemonUrl?: string | null;
+  error?: string | null;
+  onRetry: () => void;
+  onUseLocal: () => void;
+  onSignOut: () => void;
+}
+
+/**
+ * Calm flat Muse onboarding card shown while Karli Cloud provisions
+ * a dedicated per-user `@karli/daemon` container + `/data` volume on Railway.
+ */
+export function CloudProvisioningScreen({
+  status,
+  daemonUrl,
+  error,
+  onRetry,
+  onUseLocal,
+  onSignOut,
+}: CloudProvisioningScreenProps): React.ReactElement {
+  const title =
+    status === "error"
+      ? "Couldn't finish starting your server"
+      : status === "checking"
+        ? "Connecting to Karli Cloud…"
+        : "Setting up your personal server";
+
+  const subtitle =
+    status === "error"
+      ? "You can retry connecting to Railway, or switch to your local Mac daemon."
+      : daemonUrl
+        ? `Booting your isolated Railway workspace (${daemonUrl.replace(/^https?:\/\//, "")}). This usually takes 20–45 seconds on first sign-in.`
+        : "Spinning up your private Railway container with persistent storage so Karli is ready out of the box.";
+
+  return (
+    <div className="karli-auth-shell">
+      <div className="karli-auth-titlebar" />
+      <main className="karli-auth-stage">
+        <div className="karli-auth-container">
+          <div className="karli-auth-brand">
+            <div className="karli-auth-brand-tile">
+              <KarliAvatar
+                avatar={DEFAULT_KARLI_AVATAR}
+                state={status === "error" ? "error" : "connecting"}
+                daemonUrl=""
+                size={84}
+                fallback={<BrandGlassIcon size={28} />}
+              />
+            </div>
+            <span className="karli-auth-brand-wordmark">Karli Cloud</span>
+          </div>
+
+          <section className="karli-auth-card" aria-label="Provisioning Karli Cloud">
+            <header className="karli-auth-card-head karli-auth-card-head-centered">
+              <h1 className="karli-auth-title">{title}</h1>
+              <p className="karli-auth-subtitle">{subtitle}</p>
+            </header>
+
+            {error ? (
+              <div className="karli-auth-alert" data-tone="error" role="alert">
+                {error}
+              </div>
+            ) : (
+              <div className="karli-auth-alert" data-tone="info" role="status">
+                {status === "checking"
+                  ? "Checking your cloud instance…"
+                  : "Waiting for your Railway daemon health check…"}
+              </div>
+            )}
+
+            <div className="karli-auth-actions-col">
+              {status === "error" ? (
+                <Button
+                  type="button"
+                  className="karli-glass-primary-btn karli-auth-submit"
+                  onClick={onRetry}
+                >
+                  <span>Retry Railway connection</span>
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                className="karli-glass-btn karli-auth-secondary-btn"
+                onClick={onUseLocal}
+              >
+                <DesktopGlassIcon size={15} />
+                <span>Use local Mac instead</span>
+              </Button>
+            </div>
+
+            <footer className="karli-auth-card-foot">
+              <button
+                type="button"
+                className="karli-auth-switch-link"
+                onClick={onSignOut}
+              >
+                Sign out
+              </button>
+            </footer>
+          </section>
         </div>
       </main>
     </div>

@@ -31,6 +31,9 @@ import {
 export interface ConnectAppsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  embedded?: boolean;
+  externalCategory?: string;
+  externalOnlyConnected?: boolean;
   plugins: PluginConfig[];
   catalog: PluginCatalogItem[];
   composioReady?: boolean;
@@ -128,6 +131,9 @@ function ConnectorLogoTile({
 export function ConnectAppsModal({
   open,
   onOpenChange,
+  embedded = false,
+  externalCategory,
+  externalOnlyConnected,
   plugins,
   catalog,
   onTestMacConnector,
@@ -138,8 +144,12 @@ export function ConnectAppsModal({
   onTrySkillInChat,
 }: ConnectAppsModalProps): React.ReactElement {
   const [query, setQuery] = React.useState("");
-  const [category, setCategory] = React.useState("all");
-  const [onlyConnected, setOnlyConnected] = React.useState(false);
+  const [internalCategory, setInternalCategory] = React.useState("all");
+  const [internalOnlyConnected, setInternalOnlyConnected] = React.useState(false);
+  const category = externalCategory ?? internalCategory;
+  const setCategory = setInternalCategory;
+  const onlyConnected = externalOnlyConnected ?? internalOnlyConnected;
+  const setOnlyConnected = setInternalOnlyConnected;
   const [selectedItem, setSelectedItem] = React.useState<PluginCatalogItem | null>(null);
   const [customMode, setCustomMode] = React.useState(false);
   const [configDrawerOpen, setConfigDrawerOpen] = React.useState(false);
@@ -477,62 +487,61 @@ export function ConnectAppsModal({
     : undefined;
   const selectedSkills = selectedItem?.skills ?? [];
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogBackdrop className="karli-t3-settings-backdrop" />
-      <DialogContent className="karli-large-modal karli-connect-modal">
-        <DialogTitle className="karli-sr-only">Connect apps</DialogTitle>
+  const content = (
+    <>
+      {/* Minimal Top Header */}
+      <header className={embedded ? "karli-connect-header karli-connect-header-page" : "karli-connect-header"}>
+        <div className="karli-connect-header-left">
+          {selectedItem || customMode ? (
+            <button
+              type="button"
+              aria-label="Back to all apps"
+              className="karli-connect-nav-icon-btn"
+              onClick={() => {
+                setSelectedItem(null);
+                setCustomMode(false);
+                setConfigDrawerOpen(false);
+                setError(null);
+              }}
+            >
+              <BackGlassIcon size={16} />
+            </button>
+          ) : (
+            <h1 className={embedded ? "karli-fullpage-title" : "karli-connect-title"}>
+              Connect apps
+            </h1>
+          )}
+        </div>
 
-        {/* Minimal Top Header */}
-        <header className="karli-connect-header">
-          <div className="karli-connect-header-left">
-            {selectedItem || customMode ? (
-              <button
-                type="button"
-                aria-label="Back to all apps"
-                className="karli-connect-nav-icon-btn"
-                onClick={() => {
-                  setSelectedItem(null);
-                  setCustomMode(false);
-                  setConfigDrawerOpen(false);
-                  setError(null);
-                }}
-              >
-                <BackGlassIcon size={16} />
-              </button>
-            ) : (
-              <h2 className="karli-connect-title">Connect apps</h2>
-            )}
-          </div>
+        <div className="karli-connect-header-right">
+          {!selectedItem && !customMode ? (
+            <button
+              type="button"
+              className="karli-connected-summary-btn"
+              data-active={onlyConnected ? "true" : "false"}
+              onClick={() => setOnlyConnected((prev) => !prev)}
+            >
+              <span className="karli-connected-stack">
+                {connectedPlugins.slice(0, 4).map((p) => {
+                  const tpl = catalog.find((c) => c.slug === p.slug);
+                  return (
+                    <span key={p.id} className="karli-connected-mini">
+                      {tpl ? (
+                        <ConnectorLogoTile item={tpl} size="sm" />
+                      ) : (
+                        <PluginsGlassIcon size={12} />
+                      )}
+                    </span>
+                  );
+                })}
+              </span>
+              <span>
+                {connectedPlugins.length} connected {onlyConnected ? "×" : "›"}
+              </span>
+            </button>
+          ) : null}
 
-          <div className="karli-connect-header-right">
-            {!selectedItem && !customMode ? (
-              <button
-                type="button"
-                className="karli-connected-summary-btn"
-                data-active={onlyConnected ? "true" : "false"}
-                onClick={() => setOnlyConnected((prev) => !prev)}
-              >
-                <span className="karli-connected-stack">
-                  {connectedPlugins.slice(0, 4).map((p) => {
-                    const tpl = catalog.find((c) => c.slug === p.slug);
-                    return (
-                      <span key={p.id} className="karli-connected-mini">
-                        {tpl ? (
-                          <ConnectorLogoTile item={tpl} size="sm" />
-                        ) : (
-                          <PluginsGlassIcon size={12} />
-                        )}
-                      </span>
-                    );
-                  })}
-                </span>
-                <span>
-                  {connectedPlugins.length} connected {onlyConnected ? "×" : "›"}
-                </span>
-              </button>
-            ) : null}
-
+          {!embedded ? (
             <DialogClose
               aria-label="Close Connect apps"
               className="karli-connect-nav-icon-btn"
@@ -540,8 +549,9 @@ export function ConnectAppsModal({
             >
               <CloseGlassIcon size={16} />
             </DialogClose>
-          </div>
-        </header>
+          ) : null}
+        </div>
+      </header>
 
         {/* Body: Clean Connector Detail View, Custom MCP Form, or Browse Catalog */}
         {selectedItem ? (
@@ -1019,22 +1029,24 @@ export function ConnectAppsModal({
               </Button>
             </div>
 
-            {/* Category Filter Pills */}
-            <div className="karli-connect-pills" role="tablist" aria-label="App categories">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={category === cat.id}
-                  className="karli-connect-pill"
-                  data-active={category === cat.id ? "true" : "false"}
-                  onClick={() => setCategory(cat.id)}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
+            {/* Category Filter Pills (shown when not driven by external sidebar) */}
+            {externalCategory === undefined ? (
+              <div className="karli-connect-pills" role="tablist" aria-label="App categories">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={category === cat.id}
+                    className="karli-connect-pill"
+                    data-active={category === cat.id ? "true" : "false"}
+                    onClick={() => setCategory(cat.id)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             {/* Catalog Sections */}
             {filteredCatalog.length === 0 ? (
@@ -1112,6 +1124,24 @@ export function ConnectAppsModal({
             )}
           </div>
         )}
+      </>
+    );
+
+  if (embedded) {
+    return (
+      <div className="karli-fullpage-view karli-connect-page">
+        <div className="karli-fullpage-drag-strip" />
+        <div className="karli-connect-page-inner">{content}</div>
+      </div>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogBackdrop className="karli-t3-settings-backdrop" />
+      <DialogContent className="karli-large-modal karli-connect-modal">
+        <DialogTitle className="karli-sr-only">Connect apps</DialogTitle>
+        {content}
       </DialogContent>
     </Dialog>
   );

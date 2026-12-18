@@ -331,6 +331,7 @@ rl.on("line", (line) => {
       "karli_computer_request_sign_in",
       "karli_secret_list",
       "karli_secret_request",
+      "karli_request_approval",
       "karli_plugin_list",
       "karli_skill_list",
       "karli_skill_read",

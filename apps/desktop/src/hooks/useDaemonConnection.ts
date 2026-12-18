@@ -5,6 +5,8 @@ import {
   DEFAULT_MODEL_ROUTING_SETTINGS,
   ModelRoutingSettingsSchema,
   type AgentDriverId,
+  type ApprovalDecision,
+  type ApprovalRequest,
   type Artifact,
   type Avatar,
   type ArtifactAccessEntry,
@@ -190,6 +192,8 @@ export interface UseDaemonConnectionResult {
   secretStorageBackend: "macos-keychain" | "encrypted-file";
   pendingSecretRequest: PendingSecretRequest | null;
   pendingSignInRequest: ComputerSignInRequest | null;
+  approvals: ApprovalRequest[];
+  resolveApproval: (approvalId: string, decision: ApprovalDecision) => void;
   activeThreadId: string | null;
   setActiveThreadId: (threadId: string) => void;
   createThread: (driver?: AgentDriverId, title?: string) => Promise<Thread | null>;
@@ -536,6 +540,7 @@ export function useDaemonConnection(
     React.useState<PendingSecretRequest | null>(null);
   const [pendingSignInRequest, setPendingSignInRequest] =
     React.useState<ComputerSignInRequest | null>(null);
+  const [approvals, setApprovals] = React.useState<ApprovalRequest[]>([]);
   const [activeThreadId, setActiveThreadId] = React.useState<string | null>(null);
   const daemonUrlRef = React.useRef<string>(DEFAULT_DAEMON_URL);
   const wsRef = React.useRef<WebSocket | null>(null);
@@ -637,6 +642,15 @@ export function useDaemonConnection(
           setComposioReady(Boolean(data.composioReady));
           setComposioManagedByEnv(Boolean(data.composioManagedByEnv));
         }
+
+        daemonFetch(`${baseUrl}/api/approvals`)
+          .then(async (resp) => {
+            if (!cancelled && resp.ok) {
+              const data = (await resp.json()) as { approvals?: ApprovalRequest[] };
+              if (Array.isArray(data.approvals)) setApprovals(data.approvals);
+            }
+          })
+          .catch(() => undefined);
 
         if (!cancelled && secretsResp.ok) {
           const data = (await secretsResp.json()) as {
@@ -784,6 +798,9 @@ export function useDaemonConnection(
               if (parsed.signInRequest !== undefined) {
                 setPendingSignInRequest(parsed.signInRequest);
               }
+              if (parsed.approvals !== undefined) {
+                setApprovals(parsed.approvals);
+              }
               if (parsed.modelSettings) {
                 setModelSettings(parsed.modelSettings);
                 try {
@@ -804,6 +821,21 @@ export function useDaemonConnection(
               if (parsed.openArtifactId !== undefined) {
                 onOpenArtifactRef.current?.(parsed.openArtifactId);
               }
+            }
+            if (
+              parsed.type === "approval_requested" ||
+              parsed.type === "approval_resolved"
+            ) {
+              const incoming = parsed.request;
+              setApprovals((prev) => {
+                const idx = prev.findIndex((item) => item.id === incoming.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = incoming;
+                  return next;
+                }
+                return [incoming, ...prev];
+              });
             }
             if (
               parsed.type === "event" &&
@@ -1832,6 +1864,18 @@ export function useDaemonConnection(
     [sendCommand],
   );
 
+  const resolveApproval = React.useCallback(
+    (approvalId: string, decision: ApprovalDecision) => {
+      sendCommand({
+        type: "resolve_approval",
+        requestId: crypto.randomUUID(),
+        approvalId,
+        decision,
+      });
+    },
+    [sendCommand],
+  );
+
   const createSpace = React.useCallback(
     async (input: {
       name: string;
@@ -2001,6 +2045,8 @@ export function useDaemonConnection(
     secretStorageBackend,
     pendingSecretRequest,
     pendingSignInRequest,
+    approvals,
+    resolveApproval,
     activeThreadId,
     setActiveThreadId,
     createThread,

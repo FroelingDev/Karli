@@ -1,9 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, hostname } from "node:os";
-import { basename, join } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import type { KarliMemoryFile } from "@karli/agents";
 import {
   buildArtifactSrcDoc,
@@ -101,6 +101,104 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
   });
   res.end(JSON.stringify(body));
+}
+
+const ATTACHMENT_MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".pdf": "application/pdf",
+};
+
+function serveAttachmentFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  fullPath: string,
+): void {
+  const stat = statSync(fullPath);
+  const size = stat.size;
+  const contentType =
+    ATTACHMENT_MIME_BY_EXT[extname(fullPath).toLowerCase()] ?? "application/octet-stream";
+  const baseHeaders: Record<string, string | number> = {
+    "Content-Type": contentType,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, Range",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+  };
+
+  const rangeHeader = typeof req.headers.range === "string" ? req.headers.range.trim() : "";
+  if (rangeHeader) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+    if (!match || (!match[1] && !match[2]) || size === 0) {
+      res.writeHead(416, {
+        ...baseHeaders,
+        "Content-Range": `bytes */${size}`,
+      });
+      res.end();
+      return;
+    }
+
+    let start: number;
+    let end: number;
+    if (!match[1] && match[2]) {
+      const suffixLength = Number(match[2]);
+      if (!Number.isFinite(suffixLength) || suffixLength <= 0) {
+        res.writeHead(416, { ...baseHeaders, "Content-Range": `bytes */${size}` });
+        res.end();
+        return;
+      }
+      start = Math.max(0, size - suffixLength);
+      end = size - 1;
+    } else {
+      start = Number(match[1]);
+      end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+    }
+
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || start > end) {
+      res.writeHead(416, {
+        ...baseHeaders,
+        "Content-Range": `bytes */${size}`,
+      });
+      res.end();
+      return;
+    }
+
+    res.writeHead(206, {
+      ...baseHeaders,
+      "Content-Range": `bytes ${start}-${end}/${size}`,
+      "Content-Length": end - start + 1,
+    });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    createReadStream(fullPath, { start, end }).pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    ...baseHeaders,
+    "Content-Length": size,
+  });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
+  createReadStream(fullPath).pipe(res);
 }
 
 export async function startKarliDaemon(
@@ -361,6 +459,47 @@ export async function startKarliDaemon(
         return;
       }
 
+      const attachmentFileMatch = /^\/api\/attachments\/([^/]+)$/.exec(url.pathname);
+      if ((req.method === "GET" || req.method === "HEAD") && attachmentFileMatch) {
+        let decodedName: string;
+        try {
+          decodedName = decodeURIComponent(attachmentFileMatch[1]!);
+        } catch {
+          sendJson(res, 400, { error: "Invalid attachment filename" });
+          return;
+        }
+        if (
+          !decodedName ||
+          decodedName === "." ||
+          decodedName === ".." ||
+          decodedName.includes("..") ||
+          decodedName.includes("/") ||
+          decodedName.includes("\\") ||
+          decodedName.includes("\0") ||
+          basename(decodedName) !== decodedName
+        ) {
+          sendJson(res, 400, { error: "Invalid attachment filename" });
+          return;
+        }
+        const attachmentsRoot = resolve(workspaceDir, "attachments");
+        const targetPath = resolve(attachmentsRoot, decodedName);
+        if (!targetPath.startsWith(`${attachmentsRoot}${sep}`)) {
+          sendJson(res, 400, { error: "Invalid attachment path" });
+          return;
+        }
+        if (!existsSync(targetPath)) {
+          sendJson(res, 404, { error: "Attachment not found" });
+          return;
+        }
+        const stat = statSync(targetPath);
+        if (!stat.isFile()) {
+          sendJson(res, 404, { error: "Attachment not found" });
+          return;
+        }
+        serveAttachmentFile(req, res, targetPath);
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/computer/status") {
         sendJson(res, 200, {
           status: await virtualComputer.getStatus(),
@@ -602,6 +741,32 @@ export async function startKarliDaemon(
         const plugins = db.listPlugins();
         broadcast({ type: "app_state_sync", plugins });
         sendJson(res, ok ? 200 : 404, { ok, plugins });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/approvals") {
+        const threadId = url.searchParams.get("threadId") ?? undefined;
+        sendJson(res, 200, {
+          approvals: orchestrator.listApprovals(threadId),
+        });
+        return;
+      }
+
+      const approvalResolveMatch = url.pathname.match(/^\/api\/approvals\/([^/]+)\/resolve$/);
+      if (req.method === "POST" && approvalResolveMatch) {
+        const approvalId = decodeURIComponent(approvalResolveMatch[1]!);
+        const body = await readJsonBody(req);
+        const rawDecision = String(body.decision ?? "deny");
+        const decision =
+          rawDecision === "approve" || rawDecision === "approve_for_thread"
+            ? rawDecision
+            : "deny";
+        const resolved = orchestrator.resolveApproval(approvalId, decision);
+        if (!resolved) {
+          sendJson(res, 404, { error: "Approval request not found" });
+          return;
+        }
+        sendJson(res, 200, { approval: resolved });
         return;
       }
 

@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  ARTIFACT_TEMPLATE_CATALOG,
   getArtifactTemplateDefinition,
   inferArtifactCategory,
 } from "@karli/artifacts";
@@ -28,36 +29,48 @@ import { Input } from "@ui-sdk/react/input";
 import { AccountModal } from "./components/AccountModal.js";
 import { ArtifactFullPageView } from "./components/ArtifactFullPageView.js";
 import { ArtifactsPage, renderCategoryIcon } from "./components/ArtifactsPage.js";
-import { AuthLoadingScreen, AuthScreen } from "./components/AuthScreen.js";
+import {
+  AuthLoadingScreen,
+  AuthScreen,
+  CloudProvisioningScreen,
+} from "./components/AuthScreen.js";
 import { ChannelsDialog } from "./components/ChannelsDialog.js";
+import { ChatDropOverlay } from "./components/ChatDropOverlay.js";
+import { ComposerActionButton } from "./components/ComposerActionButton.js";
 import { ComputerModal } from "./components/ComputerModal.js";
 import { BUILT_IN_PLUGIN_SLUGS, ConnectAppsModal } from "./components/ConnectAppsModal.js";
+import { InlineApprovalCard } from "./components/InlineApprovalCard.js";
+import { InlineMediaAttachments } from "./components/InlineMediaAttachments.js";
 import { InlineSignInCard } from "./components/InlineSignInCard.js";
 import {
   ArchiveGlassIcon,
-  ArtifactGlassIcon,
   BrandGlassIcon,
   CloseGlassIcon,
   DataGlassIcon,
   DesignGlassIcon,
+  DesktopGlassIcon,
   DropdownGlassIcon,
   FileAttachGlassIcon,
   ImageGlassIcon,
+  IosAppGlassIcon,
+  LibraryGridGlassIcon,
+  MoreDotsGlassIcon,
   PinGlassIcon,
   PluginsGlassIcon,
   PlusGlassIcon,
+  PlusSquareGlassIcon,
   QuoteBubbleGlassIcon,
   RenameGlassIcon,
-  ScheduleGlassIcon,
   SearchGlassIcon,
-  SendGlassIcon,
   SidebarToggleGlassIcon,
   SwatchesGlassIcon,
+  TasksCheckGlassIcon,
   ThreadGlassIcon,
   TrashGlassIcon,
   UploadGlassIcon,
   VideoGlassIcon,
 } from "./components/GlassIcons.js";
+import { KeyboardShortcutsModal } from "./components/KeyboardShortcutsModal.js";
 import {
   InlineQuoteInput,
   type ComposerQuoteRef,
@@ -82,11 +95,21 @@ import {
 } from "./components/SettingsModal.js";
 import { ShareFlowDialog } from "./components/ShareFlowDialog.js";
 import {
+  VoiceDictationButton,
+  VoiceInterimPill,
+} from "./components/VoiceDictationButton.js";
+import {
   useAppearanceSettings,
   type AppearanceSettings,
 } from "./hooks/useAppearanceSettings.js";
-import { useDaemonConnection } from "./hooks/useDaemonConnection.js";
+import { useChatFileDrop } from "./hooks/useChatFileDrop.js";
+import { useCloudInstance } from "./hooks/useCloudInstance.js";
+import {
+  saveDaemonEndpointConfig,
+  useDaemonConnection,
+} from "./hooks/useDaemonConnection.js";
 import { useDesktopNotifications } from "./hooks/useDesktopNotifications.js";
+import { useVoiceDictation } from "./hooks/useVoiceDictation.js";
 import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
@@ -97,13 +120,52 @@ import {
   type SupabaseAuthState,
 } from "./hooks/useSupabaseAuth.js";
 
-type ActiveModal =
-  | "none"
-  | "settings"
-  | "plugins"
-  | "artifacts"
-  | "schedules"
-  | "spaces";
+type ActivePage = "chat" | "library" | "schedules" | "apps";
+
+type ActiveModal = "none" | "settings";
+
+function formatChatTimeDivider(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+  const diffDays = Math.round((startOfToday - startOfTarget) / 86_400_000);
+  const timeStr = date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  if (diffDays <= 0) return timeStr;
+  if (diffDays === 1) return `Yesterday, ${timeStr}`;
+  const dateStr = date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  return `${dateStr}, ${timeStr}`;
+}
+
+function shouldShowTimestampDivider(prevIso: string | null, currIso: string): boolean {
+  const curr = new Date(currIso).getTime();
+  if (Number.isNaN(curr)) return false;
+  if (!prevIso) return true;
+  const prev = new Date(prevIso).getTime();
+  if (Number.isNaN(prev)) return true;
+  // Show a divider if > 25 minutes elapsed or the calendar day changed
+  const prevDate = new Date(prev);
+  const currDate = new Date(curr);
+  if (
+    prevDate.getFullYear() !== currDate.getFullYear() ||
+    prevDate.getMonth() !== currDate.getMonth() ||
+    prevDate.getDate() !== currDate.getDate()
+  ) {
+    return true;
+  }
+  return curr - prev >= 25 * 60 * 1000;
+}
 
 const REACTIONS_STORAGE_KEY = "karli_message_reactions_v1";
 
@@ -178,21 +240,81 @@ function getEventSender(ev: KarliEvent): "user" | "karli" | "other" {
   return "other";
 }
 
+const WORKSPACE_BYPASS_MODE_KEY = "karli_workspace_bypass_mode_v1";
+
+type WorkspaceBypassMode = "local" | "self-hosted" | null;
+
+function loadWorkspaceBypassMode(): WorkspaceBypassMode {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_BYPASS_MODE_KEY);
+    return raw === "local" || raw === "self-hosted" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWorkspaceBypassMode(mode: WorkspaceBypassMode): void {
+  try {
+    if (mode) {
+      localStorage.setItem(WORKSPACE_BYPASS_MODE_KEY, mode);
+    } else {
+      localStorage.removeItem(WORKSPACE_BYPASS_MODE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function App(): React.ReactElement {
   const { appearance, updateAppearance, resetAppearance } = useAppearanceSettings();
   const auth = useSupabaseAuth();
+  const [bypassMode, setBypassMode] = React.useState<WorkspaceBypassMode>(() =>
+    loadWorkspaceBypassMode(),
+  );
 
-  if (auth.loading) {
+  const handleContinueLocal = React.useCallback(() => {
+    saveDaemonEndpointConfig({ mode: "local", remoteUrl: "", authToken: "" });
+    saveWorkspaceBypassMode("local");
+    setBypassMode("local");
+  }, []);
+
+  const handleConnectSelfHosted = React.useCallback(
+    (input: { url: string; authToken: string }) => {
+      saveDaemonEndpointConfig({
+        mode: "remote",
+        remoteUrl: input.url,
+        authToken: input.authToken,
+      });
+      saveWorkspaceBypassMode("self-hosted");
+      setBypassMode("self-hosted");
+    },
+    [],
+  );
+
+  const handleExitBypassMode = React.useCallback(() => {
+    saveWorkspaceBypassMode(null);
+    setBypassMode(null);
+  }, []);
+
+  if (auth.loading && !bypassMode) {
     return <AuthLoadingScreen />;
   }
 
-  if (!auth.session) {
-    return <AuthScreen auth={auth} />;
+  if (!auth.session && !bypassMode) {
+    return (
+      <AuthScreen
+        auth={auth}
+        onContinueLocal={handleContinueLocal}
+        onConnectSelfHosted={handleConnectSelfHosted}
+      />
+    );
   }
 
   return (
     <KarliWorkspace
       auth={auth}
+      bypassMode={bypassMode}
+      onExitBypassMode={handleExitBypassMode}
       appearance={appearance}
       updateAppearance={updateAppearance}
       resetAppearance={resetAppearance}
@@ -202,6 +324,8 @@ export function App(): React.ReactElement {
 
 interface KarliWorkspaceProps {
   auth: SupabaseAuthState;
+  bypassMode: WorkspaceBypassMode;
+  onExitBypassMode: () => void;
   appearance: AppearanceSettings;
   updateAppearance: (patch: Partial<AppearanceSettings>) => void;
   resetAppearance: () => void;
@@ -209,11 +333,29 @@ interface KarliWorkspaceProps {
 
 function KarliWorkspace({
   auth,
+  bypassMode,
+  onExitBypassMode,
   appearance,
   updateAppearance,
   resetAppearance,
 }: KarliWorkspaceProps): React.ReactElement {
+  const [skipCloudForSession, setSkipCloudForSession] = React.useState(false);
+  const [activePage, setActivePage] = React.useState<ActivePage>("chat");
   const [activeModal, setActiveModal] = React.useState<ActiveModal>("none");
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  const [sidebarSearch, setSidebarSearch] = React.useState("");
+  const [channelsSectionOpen, setChannelsSectionOpen] = React.useState(true);
+  const [sideChatsOpen, setSideChatsOpen] = React.useState(true);
+  const [sideChatOptionsOpen, setSideChatOptionsOpen] = React.useState(false);
+  const [libraryCategory, setLibraryCategory] = React.useState<ArtifactCategory | "all">("all");
+  const [libraryTab, setLibraryTab] = React.useState<"all" | "yours" | "shared">("all");
+  const [librarySearch, setLibrarySearch] = React.useState("");
+  const [libraryOpenCreator, setLibraryOpenCreator] = React.useState(false);
+  const [schedulesFilter, setSchedulesFilter] = React.useState<
+    "all" | "active" | "paused" | "templates"
+  >("all");
+  const [appsCategory, setAppsCategory] = React.useState<string>("all");
+  const [appsOnlyConnected, setAppsOnlyConnected] = React.useState(false);
   const [settingsSection, setSettingsSection] =
     React.useState<SettingsSectionId>("appearance");
   const [computerModalOpen, setComputerModalOpen] = React.useState(false);
@@ -236,7 +378,7 @@ function KarliWorkspace({
     toggleCollapsed: toggleSidebarCollapsed,
     resetWidth: resetSidebarWidth,
     handleResizePointerDown: handleSidebarResizePointerDown,
-  } = useSidebarLayout();
+  } = useSidebarLayout(76);
 
   const openSettingsModal = React.useCallback((section: SettingsSectionId = "appearance") => {
     setSettingsSection(section);
@@ -298,6 +440,8 @@ function KarliWorkspace({
     secretStorageBackend,
     pendingSecretRequest,
     pendingSignInRequest,
+    approvals,
+    resolveApproval,
     activeThreadId,
     setActiveThreadId,
     createThread,
@@ -355,21 +499,33 @@ function KarliWorkspace({
     compactThread,
     connectChannel,
     disconnectChannel,
+    cancelRun,
   } = useDaemonConnection({
     onNavigatePage: (page) => {
       if (page === "settings") {
         openSettingsModal("models");
         return;
       }
-      if (page === "spaces") {
-        setActiveModal("spaces");
+      if (page === "spaces" || page === "artifacts") {
+        setActiveModal("none");
+        setOpenArtifactId(null);
+        setActivePage("library");
         return;
       }
-      if (page === "plugins" || page === "artifacts" || page === "schedules") {
-        setActiveModal(page);
+      if (page === "plugins") {
+        setActiveModal("none");
+        setOpenArtifactId(null);
+        setActivePage("apps");
+        return;
+      }
+      if (page === "schedules") {
+        setActiveModal("none");
+        setOpenArtifactId(null);
+        setActivePage("schedules");
         return;
       }
       setActiveModal("none");
+      setActivePage("chat");
       setOpenArtifactId(null);
     },
     onOpenArtifact: (artifactId) => {
@@ -378,9 +534,28 @@ function KarliWorkspace({
           prev.includes(artifactId) ? prev : [...prev, artifactId],
         );
         setOpenArtifactId(artifactId);
+        setActivePage("chat");
         setActiveModal("none");
       } else {
         setOpenArtifactId(null);
+      }
+    },
+  });
+
+  const cloud = useCloudInstance({
+    enabled: Boolean(auth.session?.access_token) && !bypassMode && !skipCloudForSession,
+    accessToken: auth.session?.access_token ?? null,
+    onInstanceReady: (inst) => {
+      if (
+        daemonEndpointConfig.mode !== "remote" ||
+        daemonEndpointConfig.remoteUrl !== inst.daemonUrl ||
+        daemonEndpointConfig.authToken !== inst.daemonToken
+      ) {
+        updateDaemonEndpointConfig({
+          mode: "remote",
+          remoteUrl: inst.daemonUrl,
+          authToken: inst.daemonToken,
+        });
       }
     },
   });
@@ -392,6 +567,7 @@ function KarliWorkspace({
     pendingSignInRequest,
     onFocusThread: (threadId) => {
       setActiveThreadId(threadId);
+      setActivePage("chat");
       setActiveModal("none");
     },
   });
@@ -487,7 +663,7 @@ function KarliWorkspace({
     });
   }, []);
 
-  // Global ⌘K (Search), ⌘B (Toggle sidebar), and ⌘L (Add selected text to chat) shortcuts
+  // Global ⌘K (Search), ⌘B (Toggle sidebar), ⌘, (Settings), ⌘/ (Shortcuts), ⌘N (New side chat), ⌘L (Quote)
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -498,6 +674,24 @@ function KarliWorkspace({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         toggleSidebarCollapsed();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        openSettingsModal("general");
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n" && !e.shiftKey) {
+        e.preventDefault();
+        setActiveModal("none");
+        setActivePage("chat");
+        setOpenArtifactId(null);
+        createThread(modelSettings.primary.driver);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
@@ -511,7 +705,7 @@ function KarliWorkspace({
           (isInMessages ? sel?.toString().trim() : "") ||
           selectionPopup?.text ||
           "";
-        if (selected && activeModal === "none" && !openArtifactId) {
+        if (selected && activeModal === "none" && activePage === "chat" && !openArtifactId) {
           e.preventDefault();
           handleAddChatReference(selected, "selection");
         }
@@ -522,9 +716,13 @@ function KarliWorkspace({
   }, [
     selectionPopup,
     activeModal,
+    activePage,
     openArtifactId,
     handleAddChatReference,
     toggleSidebarCollapsed,
+    openSettingsModal,
+    createThread,
+    modelSettings.primary.driver,
   ]);
 
   // Dismiss floating selection bubble when selection is cleared
@@ -614,6 +812,21 @@ function KarliWorkspace({
         archivedThreads: archived,
       };
     }, [snapshot.threads]);
+
+  // Close side-chat options popover on outside click or Escape
+  React.useEffect(() => {
+    if (!sideChatOptionsOpen) return;
+    const close = () => setSideChatOptionsOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [sideChatOptionsOpen]);
 
   // Close chat right-click context menu on outside click, Escape, scroll, or blur
   React.useEffect(() => {
@@ -831,7 +1044,7 @@ function KarliWorkspace({
       (a) => !seenArtifactIdsRef.current!.has(a.id) && a.threadId === activeThreadId,
     );
     seenArtifactIdsRef.current = currentIds;
-    if (newlyCreated.length > 0 && activeModal !== "artifacts") {
+    if (newlyCreated.length > 0 && activePage !== "library") {
       setOpenArtifactIds((prev) => {
         const merged = [...prev];
         for (const art of newlyCreated) {
@@ -846,7 +1059,7 @@ function KarliWorkspace({
       setArtifactLayout(leadDef.defaultLayout);
       setInspectorOpen(false);
     }
-  }, [allArtifacts, activeThreadId, activeModal]);
+  }, [allArtifacts, activeThreadId, activePage]);
 
   const openArtifactsList = React.useMemo(
     () =>
@@ -905,27 +1118,118 @@ function KarliWorkspace({
   const isConnected = snapshot.connectionState === "connected";
   const isMultilineDraft = draft.includes("\n") || draft.length > 72;
   const isKarliWorking = activeActivity.state === "running";
+  const [isStopping, setIsStopping] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isKarliWorking) {
+      setIsStopping(false);
+    }
+  }, [isKarliWorking, activeThreadId]);
+
+  const handleStopRun = React.useCallback(() => {
+    if (!activeThreadId || !isKarliWorking || isStopping) return;
+    setIsStopping(true);
+    cancelRun(activeThreadId);
+  }, [activeThreadId, isKarliWorking, isStopping, cancelRun]);
+
+  // Escape stops an active Karli run when no modal or menu is open
+  React.useEffect(() => {
+    if (!isKarliWorking) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        activeModal === "none" &&
+        !computerModalOpen &&
+        !searchOpen &&
+        !channelsOpen &&
+        !shortcutsOpen &&
+        !chatContextMenu &&
+        !sideChatOptionsOpen &&
+        !renamingThreadId
+      ) {
+        e.preventDefault();
+        handleStopRun();
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [
+    isKarliWorking,
+    activeModal,
+    computerModalOpen,
+    searchOpen,
+    channelsOpen,
+    shortcutsOpen,
+    chatContextMenu,
+    sideChatOptionsOpen,
+    renamingThreadId,
+    handleStopRun,
+  ]);
+
+  const uploadFilesList = React.useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      setUploadError(null);
+      setUploadingFiles(true);
+      try {
+        const uploaded: AttachmentRef[] = [];
+        for (const file of files) {
+          const ref = await uploadAttachment(file);
+          uploaded.push(ref);
+        }
+        setPendingAttachments((prev) => [...prev, ...uploaded]);
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : "Failed to attach file");
+      } finally {
+        setUploadingFiles(false);
+      }
+    },
+    [uploadAttachment],
+  );
 
   const handleAttachFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (files.length === 0) return;
-
-    setUploadError(null);
-    setUploadingFiles(true);
-    try {
-      const uploaded: AttachmentRef[] = [];
-      for (const file of files) {
-        const ref = await uploadAttachment(file);
-        uploaded.push(ref);
-      }
-      setPendingAttachments((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Failed to attach file");
-    } finally {
-      setUploadingFiles(false);
-    }
+    await uploadFilesList(files);
   };
+
+  const {
+    isDraggingFiles,
+    dropHandlers: chatDropHandlers,
+    handlePaste: handleChatPaste,
+  } = useChatFileDrop({
+    disabled: uploadingFiles || !isConnected || !activeThreadId,
+    onFiles: (files) => {
+      uploadFilesList(files).catch(() => undefined);
+    },
+  });
+
+  const voice = useVoiceDictation({
+    onTranscript: (text) => {
+      const clean = text.trim();
+      if (!clean) return;
+      setDraft((prev) => (prev.trim() ? `${prev.trimEnd()} ${clean}` : clean));
+      setTimeout(() => composerInputRef.current?.focus(), 10);
+    },
+  });
+
+  const pendingThreadApprovals = React.useMemo(
+    () =>
+      approvals.filter(
+        (item) =>
+          item.status === "pending" &&
+          (!activeThreadId || item.threadId === activeThreadId),
+      ),
+    [approvals, activeThreadId],
+  );
+
+  const canSendMessage =
+    (Boolean(draft.trim()) ||
+      pendingAttachments.length > 0 ||
+      chatReferences.length > 0) &&
+    isConnected &&
+    Boolean(activeThreadId) &&
+    !uploadingFiles;
 
   const handleSend = React.useCallback(() => {
     const trimmed = draft.trim();
@@ -977,6 +1281,7 @@ function KarliWorkspace({
       );
       setOpenArtifactId(artifact.id);
       setArtifactLayout(preferredLayout);
+      setActivePage("chat");
       setActiveModal("none");
       setInspectorOpen(false);
     },
@@ -999,6 +1304,7 @@ function KarliWorkspace({
       });
       setOpenArtifactId(first.id);
       setArtifactLayout(layout);
+      setActivePage("chat");
       setActiveModal("none");
       setInspectorOpen(false);
     },
@@ -1049,6 +1355,7 @@ function KarliWorkspace({
         createdByName: currentUserName,
       });
 
+      setActivePage("chat");
       setActiveModal("none");
       setInspectorOpen(false);
       if (art) {
@@ -1242,6 +1549,7 @@ function KarliWorkspace({
           ? `Create ${input.categories.length} collaborative artifacts (${catList})${titleHint}: ${input.prompt}${teamTag}`
           : `Create a ${catList} artifact${titleHint}: ${input.prompt}${teamTag}`;
 
+      setActivePage("chat");
       setActiveModal("none");
       setActiveThreadId(targetThreadId);
       setArtifactLayout("split");
@@ -1274,10 +1582,26 @@ function KarliWorkspace({
       ref={chatStageRef}
       className="karli-chat-column karli-chat-stage"
       onMouseUp={handleChatStreamMouseUp}
+      {...chatDropHandlers}
     >
+      <ChatDropOverlay visible={isDraggingFiles} />
       {/* Floating overlay header — NO solid top bar, NO terminal icon */}
       <div className="karli-floating-header">
-        <div className="karli-floating-drag-spacer" />
+        <div className="karli-floating-left-controls">
+          {sidebarCollapsed ? (
+            <Button
+              aria-label="Open chat and side chats (⌘B)"
+              title="Open side chats (⌘B)"
+              className="karli-glass-btn karli-glass-pill karli-chats-pill"
+              onClick={toggleSidebarCollapsed}
+            >
+              <SidebarToggleGlassIcon size={15} />
+              <span>Chats</span>
+            </Button>
+          ) : (
+            <div className="karli-floating-drag-spacer" />
+          )}
+        </div>
 
         <div className="karli-floating-center-wrap">
           {!inspectorOpen ? (
@@ -1395,7 +1719,10 @@ function KarliWorkspace({
                 <button
                   type="button"
                   className="karli-ctx-action-card"
-                  onClick={() => setActiveModal("plugins")}
+                  onClick={() => {
+                    setOpenArtifactId(null);
+                    setActivePage("apps");
+                  }}
                 >
                   <PluginsGlassIcon size={17} />
                   <span>
@@ -1563,9 +1890,9 @@ function KarliWorkspace({
                     <button
                       type="button"
                       className="karli-empty-prompt-card"
-                      onClick={() => setActiveModal("artifacts")}
+                      onClick={() => setActivePage("library")}
                     >
-                      Open Artifacts Studio
+                      Open Spaces &amp; Artifacts Library
                     </button>
                   </div>
                 ) : null}
@@ -1600,71 +1927,95 @@ function KarliWorkspace({
           ) : null}
 
           {visibleEvents.map((ev, index) => {
+            const prevEv = index > 0 ? visibleEvents[index - 1]! : null;
+            const nextEv =
+              index < visibleEvents.length - 1 ? visibleEvents[index + 1]! : null;
+            const showTimeDivider = shouldShowTimestampDivider(
+              prevEv?.createdAt ?? null,
+              ev.createdAt,
+            );
+            const timeLabel = showTimeDivider
+              ? formatChatTimeDivider(ev.createdAt)
+              : "";
             const sender = getEventSender(ev);
             const prevSender =
-              index > 0 ? getEventSender(visibleEvents[index - 1]!) : null;
+              prevEv && !showTimeDivider ? getEventSender(prevEv) : null;
+            const nextShowsTime = nextEv
+              ? shouldShowTimestampDivider(ev.createdAt, nextEv.createdAt)
+              : false;
             const nextSender =
-              index < visibleEvents.length - 1
-                ? getEventSender(visibleEvents[index + 1]!)
-                : null;
+              nextEv && !nextShowsTime ? getEventSender(nextEv) : null;
             const sameAsPrev = prevSender === sender;
-            const isGroupEnd = nextSender !== sender;
+            const sameAsNext = nextSender === sender;
+            const isGroupEnd = !sameAsNext;
+            const groupPos: "single" | "first" | "middle" | "last" =
+              !sameAsPrev && !sameAsNext
+                ? "single"
+                : !sameAsPrev && sameAsNext
+                  ? "first"
+                  : sameAsPrev && sameAsNext
+                    ? "middle"
+                    : "last";
 
             if (ev.kind === "user_message") {
               const attachments = ev.payload.attachments ?? [];
               const parsed = parseUserMessageQuotes(ev.payload.text);
               const reactions = reactionsByMsgId[ev.id] ?? [];
               return (
-                <div
-                  key={ev.id}
-                  className="karli-imessage-row karli-imessage-row-user"
-                  data-grouped={sameAsPrev ? "true" : "false"}
-                >
-                  {parsed.quotes.length > 0 ? (
-                    <div className="karli-sent-quote-stack">
-                      {parsed.quotes.map((q, qi) => (
-                        <div key={qi} className="karli-sent-quote-pill" title={q}>
-                          <QuoteBubbleGlassIcon size={13} />
-                          <span className="karli-sent-quote-pill-text">
-                            &ldquo;{q.length > 48 ? `${q.slice(0, 48)}…` : q}&rdquo;
-                          </span>
-                        </div>
-                      ))}
+                <React.Fragment key={ev.id}>
+                  {timeLabel ? (
+                    <div className="karli-chat-timestamp" role="separator">
+                      {timeLabel}
                     </div>
                   ) : null}
-                  <div className="karli-msg-hover-wrap karli-msg-hover-wrap-user">
-                    <MessageHoverActions
-                      messageId={ev.id}
-                      messageText={parsed.body}
-                      align="right"
-                      reactions={reactions}
-                      onToggleReaction={handleToggleReaction}
-                      onReply={(_id, txt) => handleAddChatReference(txt, "reply")}
-                    />
-                    <div
-                      className="karli-imessage-bubble karli-imessage-user"
-                      data-tail={isGroupEnd ? "true" : "false"}
-                    >
-                      {attachments.length > 0 ? (
-                        <div className="karli-bubble-attachments">
-                          {attachments.map((att) => (
-                            <span key={att.id} className="karli-bubble-attachment-pill">
-                              <FileAttachGlassIcon size={13} />
-                              <span>{att.name}</span>
+                  <div
+                    className="karli-imessage-row karli-imessage-row-user"
+                    data-grouped={sameAsPrev ? "true" : "false"}
+                  >
+                    {parsed.quotes.length > 0 ? (
+                      <div className="karli-sent-quote-stack">
+                        {parsed.quotes.map((q, qi) => (
+                          <div key={qi} className="karli-sent-quote-pill" title={q}>
+                            <QuoteBubbleGlassIcon size={13} />
+                            <span className="karli-sent-quote-pill-text">
+                              &ldquo;{q.length > 48 ? `${q.slice(0, 48)}…` : q}&rdquo;
                             </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      <div>{parsed.body}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="karli-msg-hover-wrap karli-msg-hover-wrap-user">
+                      <MessageHoverActions
+                        messageId={ev.id}
+                        messageText={parsed.body}
+                        align="right"
+                        reactions={reactions}
+                        onToggleReaction={handleToggleReaction}
+                        onReply={(_id, txt) => handleAddChatReference(txt, "reply")}
+                      />
+                      <div
+                        className="karli-imessage-bubble karli-imessage-user"
+                        data-tail={isGroupEnd ? "true" : "false"}
+                        data-pos={groupPos}
+                      >
+                        {attachments.length > 0 ? (
+                          <InlineMediaAttachments
+                            attachments={attachments}
+                            daemonUrl={daemonUrl}
+                            variant="user"
+                          />
+                        ) : null}
+                        <div>{parsed.body}</div>
+                      </div>
                     </div>
+                    <MessageReactionsBar
+                      messageId={ev.id}
+                      reactions={reactions}
+                      align="right"
+                      onToggleReaction={handleToggleReaction}
+                    />
                   </div>
-                  <MessageReactionsBar
-                    messageId={ev.id}
-                    reactions={reactions}
-                    align="right"
-                    onToggleReaction={handleToggleReaction}
-                  />
-                </div>
+                </React.Fragment>
               );
             }
 
@@ -1675,63 +2026,74 @@ function KarliWorkspace({
               const reactions = reactionsByMsgId[ev.id] ?? [];
 
               return (
-                <div
-                  key={ev.id}
-                  className="karli-imessage-row karli-imessage-row-karli"
-                  data-grouped={sameAsPrev ? "true" : "false"}
-                >
-                  <div className="karli-msg-hover-wrap karli-msg-hover-wrap-karli">
-                    <div
-                      className="karli-imessage-bubble karli-imessage-karli"
-                      data-tail={isGroupEnd && !linkedArtifact ? "true" : "false"}
-                    >
-                      <MarkdownMessage text={ev.payload.text} />
+                <React.Fragment key={ev.id}>
+                  {timeLabel ? (
+                    <div className="karli-chat-timestamp" role="separator">
+                      {timeLabel}
                     </div>
-                    <MessageHoverActions
-                      messageId={ev.id}
-                      messageText={ev.payload.text}
-                      align="left"
-                      reactions={reactions}
-                      onToggleReaction={handleToggleReaction}
-                      onReply={(_id, txt) => handleAddChatReference(txt, "reply")}
-                    />
-                  </div>
-                  <MessageReactionsBar
-                    messageId={ev.id}
-                    reactions={reactions}
-                    align="left"
-                    onToggleReaction={handleToggleReaction}
-                  />
-                  {linkedArtifact ? (
-                    <ArtifactChatCard
-                      artifact={linkedArtifact}
-                      onOpen={handleOpenArtifactFullScreen}
-                    />
                   ) : null}
-                </div>
+                  <div
+                    className="karli-imessage-row karli-imessage-row-karli"
+                    data-grouped={sameAsPrev ? "true" : "false"}
+                  >
+                    <div className="karli-msg-hover-wrap karli-msg-hover-wrap-karli">
+                      <div
+                        className="karli-imessage-bubble karli-imessage-karli"
+                        data-tail={isGroupEnd && !linkedArtifact ? "true" : "false"}
+                        data-pos={linkedArtifact ? (sameAsPrev ? "middle" : "first") : groupPos}
+                      >
+                        <MarkdownMessage text={ev.payload.text} />
+                      </div>
+                      <MessageHoverActions
+                        messageId={ev.id}
+                        messageText={ev.payload.text}
+                        align="left"
+                        reactions={reactions}
+                        onToggleReaction={handleToggleReaction}
+                        onReply={(_id, txt) => handleAddChatReference(txt, "reply")}
+                      />
+                    </div>
+                    <MessageReactionsBar
+                      messageId={ev.id}
+                      reactions={reactions}
+                      align="left"
+                      onToggleReaction={handleToggleReaction}
+                    />
+                    {linkedArtifact ? (
+                      <ArtifactChatCard
+                        artifact={linkedArtifact}
+                        onOpen={handleOpenArtifactFullScreen}
+                      />
+                    ) : null}
+                  </div>
+                </React.Fragment>
               );
             }
 
             if (ev.kind === "artifact_updated") {
-              // Same version in the store → show its latest content (live edits keep the
-              // version); otherwise show the snapshot this event carried.
               const stored = snapshot.artifactsById[ev.payload.artifact.id];
               const art =
                 stored && stored.version === ev.payload.artifact.version
                   ? stored
                   : ev.payload.artifact;
               return (
-                <div
-                  key={ev.id}
-                  className="karli-imessage-row karli-imessage-row-karli"
-                  data-grouped={sameAsPrev ? "true" : "false"}
-                >
-                  <ArtifactChatCard
-                    artifact={art}
-                    meta={art.version > 1 ? `Updated to v${art.version}` : undefined}
-                    onOpen={handleOpenArtifactFullScreen}
-                  />
-                </div>
+                <React.Fragment key={ev.id}>
+                  {timeLabel ? (
+                    <div className="karli-chat-timestamp" role="separator">
+                      {timeLabel}
+                    </div>
+                  ) : null}
+                  <div
+                    className="karli-imessage-row karli-imessage-row-karli"
+                    data-grouped={sameAsPrev ? "true" : "false"}
+                  >
+                    <ArtifactChatCard
+                      artifact={art}
+                      meta={art.version > 1 ? `Updated to v${art.version}` : undefined}
+                      onOpen={handleOpenArtifactFullScreen}
+                    />
+                  </div>
+                </React.Fragment>
               );
             }
 
@@ -1781,6 +2143,12 @@ function KarliWorkspace({
               />
             </div>
           ) : null}
+
+          {pendingThreadApprovals.map((req) => (
+            <div key={req.id} className="karli-imessage-row karli-imessage-row-karli">
+              <InlineApprovalCard request={req} onResolve={resolveApproval} />
+            </div>
+          ))}
         </div>
       </KarliMessageStream>
 
@@ -1800,6 +2168,13 @@ function KarliWorkspace({
       ) : null}
 
       <div className="karli-composer-wrap">
+        <VoiceInterimPill
+          listening={voice.listening}
+          interimText={voice.interimText}
+          error={voice.error}
+          onStop={voice.stop}
+        />
+
         {pendingAttachments.length > 0 || uploadError ? (
           <div className="karli-pending-attachments">
             {pendingAttachments.map((att) => (
@@ -1837,6 +2212,11 @@ function KarliWorkspace({
             isMultilineDraft || chatReferences.length > 0 ? "true" : "false"
           }
           data-has-refs={chatReferences.length > 0 ? "true" : "false"}
+          onPasteCapture={(e) => {
+            if (handleChatPaste(e)) {
+              e.stopPropagation();
+            }
+          }}
         >
           <input
             ref={fileInputRef}
@@ -1862,7 +2242,13 @@ function KarliWorkspace({
             value={draft}
             references={chatReferences}
             enterToSend={appearance.enterToSend}
-            placeholder={uploadingFiles ? "Attaching file…" : "Message Karli"}
+            placeholder={
+              uploadingFiles
+                ? "Attaching file…"
+                : voice.listening
+                  ? "Listening…"
+                  : "Message Karli"
+            }
             className="karli-composer-input karli-composer-editor-slot"
             onChangeValue={setDraft}
             onRemoveReference={handleRemoveChatReference}
@@ -1870,21 +2256,22 @@ function KarliWorkspace({
             onSubmit={handleSend}
           />
 
-          <Button
-            aria-label="Send message"
-            className="karli-send-btn karli-composer-send-slot"
-            disabled={
-              (!draft.trim() &&
-                pendingAttachments.length === 0 &&
-                chatReferences.length === 0) ||
-              !isConnected ||
-              !activeThreadId ||
-              uploadingFiles
-            }
-            onClick={handleSend}
-          >
-            <SendGlassIcon size={15} />
-          </Button>
+          <div className="karli-composer-right-slot karli-composer-send-slot">
+            <VoiceDictationButton
+              supported={voice.supported}
+              listening={voice.listening}
+              error={voice.error}
+              disabled={!isConnected || !activeThreadId || uploadingFiles}
+              onToggle={voice.toggle}
+            />
+            <ComposerActionButton
+              isWorking={isKarliWorking}
+              canSend={canSendMessage}
+              isStopping={isStopping}
+              onSend={handleSend}
+              onStop={handleStopRun}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -1904,12 +2291,32 @@ function KarliWorkspace({
     computerModalOpen ||
     searchOpen ||
     channelsOpen ||
+    shortcutsOpen ||
     Boolean(pendingSecretRequest) ||
     Boolean(renameModalThread);
 
+  const filteredSideThreads = React.useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase();
+    const list = [...pinnedThreads, ...unpinnedThreads];
+    if (!q) return list;
+    return list.filter((t) => t.title.toLowerCase().includes(q));
+  }, [pinnedThreads, unpinnedThreads, sidebarSearch]);
+
+  const recentRailArtifacts = React.useMemo(
+    () => allArtifacts.slice(0, 3),
+    [allArtifacts],
+  );
+
+  const connectedAppsCount = React.useMemo(
+    () =>
+      plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)).length,
+    [plugins],
+  );
+
   const renderSidebarThreadRow = (thread: Thread) => {
     const isRenaming = renamingThreadId === thread.id;
-    const isActive = activeModal === "none" && thread.id === activeThreadId;
+    const isActive =
+      activePage === "chat" && activeModal === "none" && thread.id === activeThreadId;
     const threadArts = allArtifacts.filter((a) => a.threadId === thread.id);
     const leadArt = threadArts[0];
     const leadArtCategory = leadArt ? inferArtifactCategory(leadArt) : null;
@@ -1918,15 +2325,9 @@ function KarliWorkspace({
       return (
         <div
           key={thread.id}
-          className="karli-thread-item karli-thread-item-renaming"
+          className="karli-muse-chat-row karli-thread-item-renaming"
           data-active={isActive ? "true" : "false"}
         >
-          <span
-            className="karli-chat-row-avatar"
-            style={{ background: getThreadTint(thread.id) }}
-          >
-            <ThreadGlassIcon size={15} />
-          </span>
           <input
             ref={renameInputRef}
             type="text"
@@ -1957,13 +2358,14 @@ function KarliWorkspace({
         type="button"
         title={thread.pinned ? `${thread.title} (Pinned)` : thread.title}
         aria-label={thread.title}
-        className="karli-thread-item"
+        className="karli-muse-chat-row"
         data-active={isActive ? "true" : "false"}
         data-pinned={thread.pinned ? "true" : "false"}
         data-archived={thread.archived ? "true" : "false"}
         data-context-open={chatContextMenu?.threadId === thread.id ? "true" : "false"}
         onContextMenu={(e) => handleOpenChatContextMenu(e, thread)}
         onClick={() => {
+          setActivePage("chat");
           setActiveModal("none");
           setActiveThreadId(thread.id);
           if (leadArt && leadArtCategory) {
@@ -1976,194 +2378,245 @@ function KarliWorkspace({
           }
         }}
       >
-        <span
-          className="karli-chat-row-avatar"
-          style={{ background: getThreadTint(thread.id) }}
-        >
-          {leadArtCategory ? (
-            renderCategoryIcon(leadArtCategory, 15)
-          ) : (
-            <ThreadGlassIcon size={15} />
-          )}
-          {thread.pinned ? (
-            <span className="karli-chat-pin-badge" aria-hidden="true">
-              <PinGlassIcon size={9} filled />
-            </span>
-          ) : null}
-        </span>
-        <span className="karli-thread-copy">
-          <span className="karli-thread-title-row">
-            <span className="karli-thread-title">{thread.title}</span>
-            {thread.pinned ? (
-              <span className="karli-thread-pin-badge" title="Pinned chat">
-                <PinGlassIcon size={11} filled />
-              </span>
-            ) : null}
+        <span className="karli-muse-chat-row-label">{thread.title}</span>
+        {thread.pinned ? (
+          <span className="karli-thread-pin-badge" title="Pinned chat">
+            <PinGlassIcon size={11} filled />
           </span>
-          <span className="karli-thread-meta">{thread.activeDriver}</span>
-        </span>
+        ) : null}
       </button>
     );
   };
 
+  const panelEffectiveWidth = sidebarCollapsed ? 0 : Math.min(320, Math.max(216, sidebarWidth));
+
+  if (
+    cloud.cloudBaseUrl &&
+    !bypassMode &&
+    !skipCloudForSession &&
+    (cloud.status === "checking" ||
+      cloud.status === "provisioning" ||
+      cloud.status === "error")
+  ) {
+    return (
+      <CloudProvisioningScreen
+        status={cloud.status}
+        daemonUrl={cloud.instance?.daemonUrl}
+        error={cloud.error}
+        onRetry={cloud.retry}
+        onUseLocal={() => {
+          setSkipCloudForSession(true);
+          updateDaemonEndpointConfig({ mode: "local", remoteUrl: "", authToken: "" });
+        }}
+        onSignOut={() => {
+          onExitBypassMode();
+          auth.signOut().catch(() => undefined);
+        }}
+      />
+    );
+  }
+
   return (
     <div
-      className="karli-shell"
+      className="karli-shell karli-muse-shell"
       data-modal-open={anyModalOpen ? "true" : "false"}
       data-resizing={isSidebarResizing ? "true" : "false"}
       data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
       style={
         {
-          "--karli-sidebar-width": `${sidebarWidth}px`,
+          "--karli-panel-width": `${panelEffectiveWidth}px`,
         } as React.CSSProperties
       }
     >
-      <aside
-        className="karli-sidebar"
-        data-collapsed={sidebarCollapsed ? "true" : "false"}
-      >
-        {/* Top row beside macOS traffic lights: Toggle Sidebar, Search & New Chat */}
-        <div className="karli-sidebar-top-row">
-          <div className="karli-traffic-light-spacer" />
-          <div className="karli-sidebar-top-actions">
-            <Button
-              aria-label={sidebarCollapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
-              title={sidebarCollapsed ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
-              className="karli-glass-icon-btn"
-              onClick={toggleSidebarCollapsed}
-            >
-              <SidebarToggleGlassIcon size={15} />
-            </Button>
-
-            <Button
-              aria-label="Search chats and settings (⌘K)"
-              title="Search (⌘K)"
-              className="karli-glass-icon-btn"
-              data-active={searchOpen ? "true" : "false"}
-              onClick={() => setSearchOpen(true)}
-            >
-              <SearchGlassIcon size={15} />
-            </Button>
-
-            <Button
-              aria-label="New chat"
-              title="New chat"
-              className="karli-glass-icon-btn"
-              onClick={() => {
-                setActiveModal("none");
-                setOpenArtifactId(null);
-                createThread(modelSettings.primary.driver);
-              }}
-            >
-              <PlusGlassIcon size={16} />
-            </Button>
-          </div>
-        </div>
-
-        {/* Workspace options: Main chat + Scheduled Tasks + Artifacts (Muse-style clean rows) */}
-        <div className="karli-sidebar-options">
-          {mainThread ? (
+      {/* Layer 1: Permanent Muse Left Icon Rail (72px) */}
+      <nav className="karli-icon-rail" aria-label="Workspace navigation">
+        <div className="karli-rail-top-drag">
+          {activePage !== "chat" || openArtifact ? (
             <button
               type="button"
-              title="Main chat"
-              aria-label="Main chat"
-              className="karli-sidebar-option-row"
-              data-active={
-                activeModal === "none" && !openArtifact && isMainChatActive
-                  ? "true"
-                  : "false"
-              }
+              className="karli-rail-avatar-btn"
+              title={`Open full chat with ${characterName}`}
+              aria-label={`Open full chat with ${characterName}`}
               onClick={() => {
-                setActiveModal("none");
-                setActiveThreadId(mainThread.id);
+                setActivePage("chat");
                 setOpenArtifactId(null);
+                if (mainThread) setActiveThreadId(mainThread.id);
               }}
             >
-              <span className="karli-sidebar-option-icon">
-                <ThreadGlassIcon size={16} />
-              </span>
-              <span className="karli-sidebar-option-label">Main chat</span>
+              <KarliAvatar
+                avatar={displayAvatar}
+                state={avatarState}
+                daemonUrl={daemonUrl}
+                size={38}
+                fallback={<BrandGlassIcon size={18} />}
+              />
             </button>
           ) : null}
+        </div>
+
+        <div className="karli-rail-primary">
+          <button
+            type="button"
+            className="karli-rail-btn"
+            aria-label="Chat"
+            title={
+              activePage === "chat"
+                ? sidebarCollapsed
+                  ? "Show chats (⌘B)"
+                  : "Hide chats (⌘B)"
+                : "Chat"
+            }
+            data-active={activePage === "chat" && !openArtifact ? "true" : "false"}
+            onClick={() => {
+              if (activePage === "chat" && !openArtifact) {
+                toggleSidebarCollapsed();
+              } else {
+                setActivePage("chat");
+                setOpenArtifactId(null);
+              }
+            }}
+          >
+            <ThreadGlassIcon size={21} />
+          </button>
 
           <button
             type="button"
-            title="Scheduled Tasks"
-            aria-label="Scheduled Tasks"
-            className="karli-sidebar-option-row"
-            data-active={activeModal === "schedules" ? "true" : "false"}
+            className="karli-rail-btn"
+            aria-label="Search (⌘K)"
+            title="Search (⌘K)"
+            data-active={searchOpen ? "true" : "false"}
+            onClick={() => setSearchOpen(true)}
+          >
+            <SearchGlassIcon size={20} />
+          </button>
+
+          <button
+            type="button"
+            className="karli-rail-btn"
+            aria-label="Scheduled tasks"
+            title="Scheduled tasks"
+            data-active={activePage === "schedules" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
-              setActiveModal("schedules");
+              setOpenArtifactId(null);
+              setActivePage("schedules");
             }}
           >
-            <span className="karli-sidebar-option-icon">
-              <ScheduleGlassIcon size={16} />
-            </span>
-            <span className="karli-sidebar-option-label">Scheduled Tasks</span>
+            <TasksCheckGlassIcon size={20} />
             {activeScheduleCount > 0 ? (
-              <span className="karli-schedule-count">{activeScheduleCount}</span>
+              <span className="karli-rail-dot" aria-hidden="true" />
             ) : null}
           </button>
 
           <button
             type="button"
-            title="Artifacts"
-            aria-label="Artifacts"
-            className="karli-sidebar-option-row"
-            data-active={activeModal === "artifacts" ? "true" : "false"}
+            className="karli-rail-btn"
+            aria-label="Spaces & Library"
+            title="Spaces & Library"
+            data-active={activePage === "library" ? "true" : "false"}
             onClick={() => {
               setInspectorOpen(false);
-              setActiveModal("artifacts");
+              setOpenArtifactId(null);
+              setLibraryOpenCreator(false);
+              setActivePage("library");
             }}
           >
-            <span className="karli-sidebar-option-icon">
-              <ArtifactGlassIcon size={16} />
-            </span>
-            <span className="karli-sidebar-option-label">Artifacts</span>
-            {allArtifacts.length > 0 ? (
-              <span className="karli-schedule-count">{allArtifacts.length}</span>
-            ) : null}
+            <LibraryGridGlassIcon size={20} />
+          </button>
+
+          <button
+            type="button"
+            className="karli-rail-btn"
+            aria-label="Connect apps"
+            title={
+              connectedAppsCount > 0
+                ? `Connect apps (${connectedAppsCount} connected)`
+                : "Connect apps"
+            }
+            data-active={activePage === "apps" ? "true" : "false"}
+            onClick={() => {
+              setInspectorOpen(false);
+              setOpenArtifactId(null);
+              setActivePage("apps");
+            }}
+          >
+            <PluginsGlassIcon size={20} />
+          </button>
+
+          <button
+            type="button"
+            className="karli-rail-btn"
+            aria-label="Karli's Computer"
+            title="Karli's Computer"
+            data-active={computerModalOpen ? "true" : "false"}
+            onClick={() => setComputerModalOpen(true)}
+          >
+            <DesktopGlassIcon size={20} />
+          </button>
+
+          <div className="karli-rail-divider" role="separator" />
+
+          {recentRailArtifacts.map((art) => {
+            const cat = inferArtifactCategory(art);
+            const isOpenNow = openArtifact?.id === art.id;
+            return (
+              <button
+                key={art.id}
+                type="button"
+                className="karli-rail-space-btn"
+                title={art.title}
+                aria-label={`Open ${art.title}`}
+                data-active={isOpenNow ? "true" : "false"}
+                onClick={() => handleOpenArtifactFullScreen(art, "split")}
+              >
+                {renderCategoryIcon(cat, 17)}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            className="karli-rail-btn"
+            aria-label="Create a space"
+            title="Create a space or artifact"
+            onClick={() => {
+              setInspectorOpen(false);
+              setOpenArtifactId(null);
+              setLibraryCategory("all");
+              setLibraryTab("all");
+              setLibraryOpenCreator(true);
+              setActivePage("library");
+            }}
+          >
+            <PlusSquareGlassIcon size={20} />
           </button>
         </div>
 
-        <nav className="karli-thread-list" aria-label="Chats">
-          {sessionThreads.length > 0 ? (
-            <div className="karli-archived-group">
-              <button
-                type="button"
-                className="karli-archived-toggle"
-                aria-expanded={archivedExpanded}
-                title={`Side chats (${sessionThreads.length})`}
-                onClick={() => setArchivedExpanded((prev) => !prev)}
-              >
-                <ThreadGlassIcon size={13} />
-                <span className="karli-archived-toggle-label">Side chats</span>
-                <span className="karli-section-count">{sessionThreads.length}</span>
-              </button>
-              {archivedExpanded ? (
-                <div className="karli-archived-list">
-                  {[...pinnedThreads, ...unpinnedThreads].map(renderSidebarThreadRow)}
-                  {archivedThreads.map(renderSidebarThreadRow)}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </nav>
+        <div className="karli-rail-footer">
+          <button
+            type="button"
+            className="karli-rail-btn"
+            aria-label="Get the iOS App"
+            title="Get the iOS App"
+            data-active={channelsOpen ? "true" : "false"}
+            onClick={() => setChannelsOpen(true)}
+          >
+            <IosAppGlassIcon size={20} />
+          </button>
 
-        {/* Bottom Grokbot-style profile footer */}
-        <div className="karli-sidebar-footer">
           <AccountModal
+            variant="rail-menu"
             userName={auth.displayName}
             userEmail={auth.email}
             userInitials={auth.initials}
             hostName={hostName}
             isConnected={isConnected}
-            collapsed={sidebarCollapsed}
             onOpenSettings={() => openSettingsModal("general")}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
             onOpenIosApp={() => setChannelsOpen(true)}
             onSignOut={() => {
               lastTunnelTokenRef.current = null;
+              onExitBypassMode();
               disconnectChannel()
                 .catch(() => undefined)
                 .finally(() => {
@@ -2171,24 +2624,393 @@ function KarliWorkspace({
                 });
             }}
           />
-
-          <Button
-            aria-label="Open Plugins"
-            title={
-              plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)).length > 0
-                ? `Plugins (${plugins.filter((p) => p.enabled && !BUILT_IN_PLUGIN_SLUGS.has(p.slug)).length} enabled)`
-                : "Plugins"
-            }
-            className="karli-glass-icon-btn"
-            data-active={activeModal === "plugins" ? "true" : "false"}
-            onClick={() => {
-              setInspectorOpen(false);
-              setActiveModal("plugins");
-            }}
-          >
-            <PluginsGlassIcon size={15} />
-          </Button>
         </div>
+      </nav>
+
+      {/* Layer 2: Collapsible Secondary Context Sidebar (adapts per active page, exact Muse pattern) */}
+      <aside
+        className="karli-context-sidebar"
+        data-collapsed={sidebarCollapsed ? "true" : "false"}
+        aria-hidden={sidebarCollapsed}
+      >
+        {activePage === "chat" ? (
+          <>
+            <div className="karli-context-top">
+              <div className="karli-muse-search-pill">
+                <SearchGlassIcon size={14} />
+                <input
+                  type="search"
+                  value={sidebarSearch}
+                  onChange={(e) => setSidebarSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !sidebarSearch.trim()) {
+                      setSearchOpen(true);
+                    }
+                  }}
+                  placeholder="Search"
+                  aria-label="Search chats"
+                />
+              </div>
+
+              <div
+                className="karli-side-options-wrap"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  aria-label="Side chat options"
+                  title="Options"
+                  className="karli-glass-icon-btn"
+                  onClick={() => setSideChatOptionsOpen((prev) => !prev)}
+                >
+                  <MoreDotsGlassIcon size={16} />
+                </button>
+                {sideChatOptionsOpen ? (
+                  <div className="karli-side-options-popover" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="karli-chat-context-item"
+                      onClick={() => {
+                        setSideChatOptionsOpen(false);
+                        setActivePage("chat");
+                        setOpenArtifactId(null);
+                        createThread(modelSettings.primary.driver);
+                      }}
+                    >
+                      <PlusGlassIcon size={14} />
+                      <span>New side chat</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="karli-chat-context-item"
+                      onClick={() => {
+                        setSideChatOptionsOpen(false);
+                        setArchivedExpanded((prev) => !prev);
+                      }}
+                    >
+                      <ArchiveGlassIcon size={14} />
+                      <span>
+                        {archivedExpanded
+                          ? "Hide archived chats"
+                          : `Show archived (${archivedThreads.length})`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="karli-chat-context-item"
+                      onClick={() => {
+                        setSideChatOptionsOpen(false);
+                        toggleSidebarCollapsed();
+                      }}
+                    >
+                      <SidebarToggleGlassIcon size={14} />
+                      <span>Hide panel</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="karli-context-scroll">
+              {mainThread ? (
+                <button
+                  type="button"
+                  className="karli-muse-chat-row karli-muse-main-chat-row"
+                  data-active={
+                    activePage === "chat" && !openArtifact && isMainChatActive
+                      ? "true"
+                      : "false"
+                  }
+                  onClick={() => {
+                    setActivePage("chat");
+                    setActiveModal("none");
+                    setActiveThreadId(mainThread.id);
+                    setOpenArtifactId(null);
+                  }}
+                >
+                  <span className="karli-muse-chat-row-label">Main chat</span>
+                </button>
+              ) : null}
+
+              {/* Channels Section */}
+              <div className="karli-context-section">
+                <button
+                  type="button"
+                  className="karli-context-section-toggle"
+                  aria-expanded={channelsSectionOpen}
+                  onClick={() => setChannelsSectionOpen((prev) => !prev)}
+                >
+                  <span>Channels</span>
+                </button>
+                {channelsSectionOpen ? (
+                  <div className="karli-context-section-list">
+                    <button
+                      type="button"
+                      className="karli-muse-channel-row"
+                      onClick={() => setChannelsOpen(true)}
+                    >
+                      <span className="karli-muse-channel-icon">
+                        <IosAppGlassIcon size={15} />
+                      </span>
+                      <span className="karli-muse-chat-row-label">iOS Companion</span>
+                      <span
+                        className="karli-dot"
+                        data-online={channelStatus?.connected ? "true" : "false"}
+                        title={channelStatus?.connected ? "Connected" : "Not paired"}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className="karli-muse-channel-row"
+                      onClick={() => setComputerModalOpen(true)}
+                    >
+                      <span className="karli-muse-channel-icon">
+                        <DesktopGlassIcon size={15} />
+                      </span>
+                      <span className="karli-muse-chat-row-label">
+                        {characterName}&apos;s Computer
+                      </span>
+                      <span
+                        className="karli-dot"
+                        data-online={
+                          computerStatus?.state === "running" ||
+                          computerStatus?.mode === "host-desktop"
+                            ? "true"
+                            : "false"
+                        }
+                      />
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Side Chats Section */}
+              <div className="karli-context-section">
+                <div className="karli-context-section-head">
+                  <button
+                    type="button"
+                    className="karli-context-section-toggle"
+                    aria-expanded={sideChatsOpen}
+                    onClick={() => setSideChatsOpen((prev) => !prev)}
+                  >
+                    <span>Side chats</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="New side chat"
+                    title="New side chat (⌘N)"
+                    className="karli-context-inline-add"
+                    onClick={() => {
+                      setActivePage("chat");
+                      setActiveModal("none");
+                      setOpenArtifactId(null);
+                      setSideChatsOpen(true);
+                      createThread(modelSettings.primary.driver);
+                    }}
+                  >
+                    <PlusGlassIcon size={14} />
+                  </button>
+                </div>
+
+                {sideChatsOpen ? (
+                  <div className="karli-context-section-list">
+                    {filteredSideThreads.length === 0 ? (
+                      <div className="karli-context-empty-hint">
+                        {sidebarSearch.trim()
+                          ? "No matching chats"
+                          : "Separate topics when you want a focused thread."}
+                      </div>
+                    ) : (
+                      filteredSideThreads.map(renderSidebarThreadRow)
+                    )}
+                    {archivedExpanded && archivedThreads.length > 0 ? (
+                      <>
+                        <div className="karli-context-sublabel">Archived</div>
+                        {archivedThreads.map(renderSidebarThreadRow)}
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </>
+        ) : activePage === "library" ? (
+          <>
+            <div className="karli-context-top">
+              <div className="karli-muse-search-pill">
+                <SearchGlassIcon size={14} />
+                <input
+                  type="search"
+                  value={librarySearch}
+                  onChange={(e) => setLibrarySearch(e.target.value)}
+                  placeholder="Search"
+                  aria-label="Search spaces and artifacts"
+                />
+              </div>
+            </div>
+            <div className="karli-context-scroll">
+              <div className="karli-context-section">
+                <div className="karli-context-static-label">Files</div>
+                <div className="karli-context-section-list">
+                  <button
+                    type="button"
+                    className="karli-muse-nav-row"
+                    data-active={libraryCategory === "all" && libraryTab === "all" ? "true" : "false"}
+                    onClick={() => {
+                      setLibraryCategory("all");
+                      setLibraryTab("all");
+                    }}
+                  >
+                    <LibraryGridGlassIcon size={16} />
+                    <span>All spaces</span>
+                    <span className="karli-context-row-count">{allArtifacts.length}</span>
+                  </button>
+                  {ARTIFACT_TEMPLATE_CATALOG.filter((t) => t.category !== "design-system").map(
+                    (tpl) => {
+                      const count = allArtifacts.filter(
+                        (a) => inferArtifactCategory(a) === tpl.category,
+                      ).length;
+                      return (
+                        <button
+                          key={tpl.category}
+                          type="button"
+                          className="karli-muse-nav-row"
+                          data-active={libraryCategory === tpl.category ? "true" : "false"}
+                          onClick={() => {
+                            setLibraryCategory(tpl.category);
+                            setLibraryTab("all");
+                          }}
+                        >
+                          {renderCategoryIcon(tpl.category, 16)}
+                          <span>{tpl.label}</span>
+                          {count > 0 ? (
+                            <span className="karli-context-row-count">{count}</span>
+                          ) : null}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              </div>
+
+              <div className="karli-context-section">
+                <div className="karli-context-static-label">Access</div>
+                <div className="karli-context-section-list">
+                  <button
+                    type="button"
+                    className="karli-muse-nav-row"
+                    data-active={libraryTab === "yours" ? "true" : "false"}
+                    onClick={() => {
+                      setLibraryCategory("all");
+                      setLibraryTab("yours");
+                    }}
+                  >
+                    <span>Personal only</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="karli-muse-nav-row"
+                    data-active={libraryTab === "shared" ? "true" : "false"}
+                    onClick={() => {
+                      setLibraryCategory("all");
+                      setLibraryTab("shared");
+                    }}
+                  >
+                    <span>Team &amp; Shared</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : activePage === "schedules" ? (
+          <>
+            <div className="karli-context-top">
+              <div className="karli-context-page-heading">Scheduled tasks</div>
+            </div>
+            <div className="karli-context-scroll">
+              <div className="karli-context-section-list">
+                {(
+                  [
+                    { id: "all", label: "All tasks", count: schedules.length },
+                    { id: "active", label: "Active", count: activeScheduleCount },
+                    {
+                      id: "paused",
+                      label: "Paused",
+                      count: schedules.length - activeScheduleCount,
+                    },
+                    { id: "templates", label: "Templates", count: 4 },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="karli-muse-nav-row"
+                    data-active={schedulesFilter === item.id ? "true" : "false"}
+                    onClick={() => setSchedulesFilter(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    {item.count > 0 ? (
+                      <span className="karli-context-row-count">{item.count}</span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="karli-context-top">
+              <div className="karli-context-page-heading">Connect apps</div>
+            </div>
+            <div className="karli-context-scroll">
+              <div className="karli-context-section-list">
+                {(
+                  [
+                    { id: "all", label: "All apps" },
+                    { id: "mac", label: "This Mac" },
+                    { id: "productivity", label: "Productivity" },
+                    { id: "communication", label: "Communication" },
+                    { id: "developer-tools", label: "Developer tools" },
+                    { id: "design-media", label: "Design & media" },
+                    { id: "automation", label: "Automation" },
+                    { id: "password-managers", label: "Password managers" },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className="karli-muse-nav-row"
+                    data-active={
+                      !appsOnlyConnected && appsCategory === cat.id ? "true" : "false"
+                    }
+                    onClick={() => {
+                      setAppsOnlyConnected(false);
+                      setAppsCategory(cat.id);
+                    }}
+                  >
+                    <span>{cat.label}</span>
+                  </button>
+                ))}
+                <div className="karli-context-divider" />
+                <button
+                  type="button"
+                  className="karli-muse-nav-row"
+                  data-active={appsOnlyConnected ? "true" : "false"}
+                  onClick={() => {
+                    setAppsCategory("all");
+                    setAppsOnlyConnected((prev) => !prev);
+                  }}
+                >
+                  <span>Connected</span>
+                  <span className="karli-context-row-count">{connectedAppsCount}</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         <div
           role="separator"
@@ -2197,7 +3019,7 @@ function KarliWorkspace({
           aria-valuemin={SIDEBAR_MIN_WIDTH}
           aria-valuemax={SIDEBAR_MAX_WIDTH}
           aria-valuenow={sidebarWidth}
-          title="Drag to resize sidebar (double-click to reset)"
+          title="Drag to resize panel (double-click to reset)"
           className="karli-sidebar-resizer"
           data-resizing={isSidebarResizing ? "true" : "false"}
           onPointerDown={handleSidebarResizePointerDown}
@@ -2206,7 +3028,73 @@ function KarliWorkspace({
       </aside>
 
       <main className="karli-main">
-        {openArtifact && activeThreadId && artifactLayout === "full" ? (
+        {activePage === "library" ? (
+          <ArtifactsPage
+            artifacts={allArtifacts}
+            teams={allTeams}
+            collaboratorsByArtifact={snapshot.collaboratorsByArtifact}
+            daemonUrl={daemonUrl}
+            currentUserName={currentUserName}
+            externalCategory={libraryCategory}
+            externalTab={libraryTab}
+            externalQuery={librarySearch}
+            initialCreatorOpen={libraryOpenCreator}
+            onOpenArtifact={handleOpenArtifactFullScreen}
+            onOpenMultipleArtifacts={handleOpenMultipleArtifacts}
+            onLaunchNewArtifactChat={handleLaunchNewArtifactChat}
+            onCreateInstantArtifacts={handleCreateInstantArtifacts}
+            onCreateWithKarli={handleCreateWithKarli}
+            onDuplicateArtifact={async (artifactId) => {
+              const copy = await duplicateArtifact(artifactId);
+              if (copy) handleOpenArtifactFullScreen(copy, "split");
+            }}
+            onDeleteArtifact={async (artifactId) => {
+              handleCloseArtifactTab(artifactId);
+              await deleteArtifact(artifactId);
+            }}
+            onCreateTeam={createTeam}
+            onJoinTeam={joinTeam}
+            onAddTeamMember={addTeamMember}
+            onRemoveTeamMember={removeTeamMember}
+            onDeleteTeam={deleteTeam}
+          />
+        ) : activePage === "schedules" ? (
+          <SchedulesPage
+            schedules={schedules}
+            activeThreadId={activeThreadId}
+            externalFilter={schedulesFilter}
+            onCreate={createSchedule}
+            onToggle={toggleSchedule}
+            onRunNow={runScheduleNow}
+            onDelete={deleteSchedule}
+          />
+        ) : activePage === "apps" ? (
+          <ConnectAppsModal
+            open
+            embedded
+            externalCategory={appsCategory}
+            externalOnlyConnected={appsOnlyConnected}
+            onOpenChange={(open) => {
+              if (!open) setActivePage("chat");
+            }}
+            plugins={plugins}
+            catalog={pluginCatalog}
+            composioReady={composioReady}
+            composioManagedByEnv={composioManagedByEnv}
+            onTestMacConnector={testMacConnector}
+            onSavePlugin={savePlugin}
+            onConnectViaComposio={connectViaComposio}
+            onTogglePlugin={togglePlugin}
+            onDeletePlugin={deletePlugin}
+            onTrySkillInChat={(prompt) => {
+              const targetId = activeThreadId ?? mainThread?.id;
+              setActivePage("chat");
+              if (targetId) {
+                sendPrompt(targetId, prompt, activeThread?.activeDriver);
+              }
+            }}
+          />
+        ) : openArtifact && activeThreadId && artifactLayout === "full" ? (
           <ArtifactFullPageView
              key={openArtifact.id}
             artifact={openArtifact}
@@ -2352,7 +3240,9 @@ function KarliWorkspace({
                 schedules={schedules}
                 artifacts={allArtifacts}
                 skills={skills}
+                approvals={approvals}
                 memoryFiles={memoryFiles}
+                recentEvents={rawEvents}
                 activeThread={activeThread}
                 avatar={displayAvatar}
                 avatarState={avatarState}
@@ -2361,11 +3251,18 @@ function KarliWorkspace({
                 characterName={characterName}
                 onPetAvatar={() => triggerCelebrate(2400)}
                 onToggleSchedule={toggleSchedule}
+                onResolveApproval={resolveApproval}
+                onSelectThread={(threadId) => {
+                  setActivePage("chat");
+                  setActiveModal("none");
+                  setOpenArtifactId(null);
+                  setActiveThreadId(threadId);
+                }}
                 onOpenArtifact={(art) => handleOpenArtifactFullScreen(art, "split")}
                 onOpenComputerModal={() => setComputerModalOpen(true)}
                 onOpenSchedulesPage={() => {
                   setInspectorOpen(false);
-                  setActiveModal("schedules");
+                  setActivePage("schedules");
                 }}
                 onOpenCharacterSettings={() => openSettingsModal("character")}
                 onOpenSettings={() => {
@@ -2423,8 +3320,16 @@ function KarliWorkspace({
         onSaveSecret={saveSecret}
         onRevealSecret={revealSecret}
         onDeleteSecret={deleteSecret}
-        onOpenPluginsPage={() => setActiveModal("plugins")}
-        onOpenSchedulesPage={() => setActiveModal("schedules")}
+        onOpenPluginsPage={() => {
+          setActiveModal("none");
+          setOpenArtifactId(null);
+          setActivePage("apps");
+        }}
+        onOpenSchedulesPage={() => {
+          setActiveModal("none");
+          setOpenArtifactId(null);
+          setActivePage("schedules");
+        }}
         onOpenChannelsDialog={() => setChannelsOpen(true)}
         daemonUrl={daemonUrl}
         daemonEndpointConfig={daemonEndpointConfig}
@@ -2433,96 +3338,10 @@ function KarliWorkspace({
         avatars={avatars}
       />
 
-      <ConnectAppsModal
-        open={activeModal === "plugins"}
-        onOpenChange={(open) => setActiveModal(open ? "plugins" : "none")}
-        plugins={plugins}
-        catalog={pluginCatalog}
-        composioReady={composioReady}
-        composioManagedByEnv={composioManagedByEnv}
-        onTestMacConnector={testMacConnector}
-        onSavePlugin={savePlugin}
-        onConnectViaComposio={connectViaComposio}
-        onTogglePlugin={togglePlugin}
-        onDeletePlugin={deletePlugin}
-        onTrySkillInChat={(prompt) => {
-          const targetId = activeThreadId ?? mainThread?.id;
-          if (targetId) {
-            sendPrompt(targetId, prompt, activeThread?.activeDriver);
-          }
-        }}
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
       />
-
-      <Dialog
-        open={activeModal === "artifacts"}
-        onOpenChange={(open) => setActiveModal(open ? "artifacts" : "none")}
-      >
-        <DialogBackdrop className="karli-t3-settings-backdrop" />
-        <DialogContent className="karli-large-modal karli-embedded-page-modal">
-          <DialogTitle className="karli-sr-only">Artifacts</DialogTitle>
-          <div className="karli-embedded-modal-close">
-            <DialogClose
-              aria-label="Close artifacts"
-              className="karli-glass-icon-btn"
-              onClick={() => setActiveModal("none")}
-            >
-              <CloseGlassIcon size={15} />
-            </DialogClose>
-          </div>
-          <ArtifactsPage
-            artifacts={allArtifacts}
-            teams={allTeams}
-            collaboratorsByArtifact={snapshot.collaboratorsByArtifact}
-            daemonUrl={daemonUrl}
-            currentUserName={currentUserName}
-            onOpenArtifact={handleOpenArtifactFullScreen}
-            onOpenMultipleArtifacts={handleOpenMultipleArtifacts}
-            onLaunchNewArtifactChat={handleLaunchNewArtifactChat}
-            onCreateInstantArtifacts={handleCreateInstantArtifacts}
-            onCreateWithKarli={handleCreateWithKarli}
-            onDuplicateArtifact={async (artifactId) => {
-              const copy = await duplicateArtifact(artifactId);
-              if (copy) handleOpenArtifactFullScreen(copy, "split");
-            }}
-            onDeleteArtifact={async (artifactId) => {
-              handleCloseArtifactTab(artifactId);
-              await deleteArtifact(artifactId);
-            }}
-            onCreateTeam={createTeam}
-            onJoinTeam={joinTeam}
-            onAddTeamMember={addTeamMember}
-            onRemoveTeamMember={removeTeamMember}
-            onDeleteTeam={deleteTeam}
-          />
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={activeModal === "schedules"}
-        onOpenChange={(open) => setActiveModal(open ? "schedules" : "none")}
-      >
-        <DialogBackdrop className="karli-t3-settings-backdrop" />
-        <DialogContent className="karli-large-modal karli-embedded-page-modal">
-          <DialogTitle className="karli-sr-only">Scheduled tasks</DialogTitle>
-          <div className="karli-embedded-modal-close">
-            <DialogClose
-              aria-label="Close scheduled tasks"
-              className="karli-glass-icon-btn"
-              onClick={() => setActiveModal("none")}
-            >
-              <CloseGlassIcon size={15} />
-            </DialogClose>
-          </div>
-          <SchedulesPage
-            schedules={schedules}
-            activeThreadId={activeThreadId}
-            onCreate={createSchedule}
-            onToggle={toggleSchedule}
-            onRunNow={runScheduleNow}
-            onDelete={deleteSchedule}
-          />
-        </DialogContent>
-      </Dialog>
 
       <ComputerModal
         open={computerModalOpen}
@@ -2578,6 +3397,7 @@ function KarliWorkspace({
         onSelectThread={(threadId) => {
           setOpenArtifactId(null);
           setActiveModal("none");
+          setActivePage("chat");
           setActiveThreadId(threadId);
         }}
         onSelectArtifact={handleOpenArtifactFullScreen}
@@ -2586,16 +3406,26 @@ function KarliWorkspace({
             openSettingsModal("appearance");
             return;
           }
-          if (page === "artifacts" || page === "schedules") {
-            setActiveModal(page);
+          if (page === "artifacts") {
+            setOpenArtifactId(null);
+            setActiveModal("none");
+            setActivePage("library");
+            return;
+          }
+          if (page === "schedules") {
+            setOpenArtifactId(null);
+            setActiveModal("none");
+            setActivePage("schedules");
             return;
           }
           setActiveModal("none");
+          setActivePage("chat");
           setOpenArtifactId(null);
         }}
         onCreateNewChat={() => {
           setOpenArtifactId(null);
           setActiveModal("none");
+          setActivePage("chat");
           createThread(modelSettings.primary.driver);
         }}
       />

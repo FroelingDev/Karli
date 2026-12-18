@@ -11,6 +11,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   Notification,
   powerMonitor,
   Tray,
@@ -270,21 +271,20 @@ function setupTray(): void {
 
 function createWindow(): BrowserWindow {
   const isMac = process.platform === "darwin";
+  const isDark = nativeTheme.shouldUseDarkColors;
   const win = new BrowserWindow({
-    width: 1220,
-    height: 820,
-    minWidth: 860,
-    minHeight: 580,
+    width: 1320,
+    height: 840,
+    minWidth: 920,
+    minHeight: 600,
     title: "Karli",
     titleBarStyle: isMac ? "hiddenInset" : "default",
     ...(isMac
       ? {
-          trafficLightPosition: { x: 16, y: 18 },
-          vibrancy: "under-window" as const,
-          visualEffectState: "active" as const,
+          trafficLightPosition: { x: 12, y: 18 },
         }
       : {}),
-    backgroundColor: isMac ? "#00000000" : "#faf9f6",
+    backgroundColor: isDark ? "#181819" : "#fafaf9",
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,

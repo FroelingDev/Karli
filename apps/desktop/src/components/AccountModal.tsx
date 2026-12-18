@@ -17,6 +17,8 @@ import {
   ChangelogGlassIcon,
   CloseGlassIcon,
   IosAppGlassIcon,
+  KeyboardGlassIcon,
+  MenuEqualsGlassIcon,
   SettingsGlassIcon,
   SignOutGlassIcon,
   SupportGlassIcon,
@@ -30,20 +32,32 @@ export interface AccountModalProps {
   hostName: string;
   isConnected: boolean;
   collapsed?: boolean;
+  variant?: "rail-menu" | "profile";
   onOpenSettings: () => void;
+  onOpenShortcuts?: () => void;
   onOpenIosApp: () => void;
   onSignOut: () => void;
 }
 
 const CHANGELOG_ENTRIES = [
   {
+    version: "v0.5.0",
+    date: "Dec 18, 2026",
+    items: [
+      "Muse-inspired dual-layer shell: permanent 76px icon rail + contextual secondary sidebar",
+      "Full-canvas Spaces & Artifacts Library, Scheduled Tasks, and Connect Apps workspaces",
+      "Day-grouped Activity Timeline & collapsible scheduled tasks in the Karli Inspector",
+      "Centered chat timestamp dividers, grouped iMessage bubble corners & Keyboard Shortcuts (⌘/)",
+    ],
+  },
+  {
     version: "v0.4.0",
     date: "Dec 9, 2026",
     items: [
-      "Floating Karli Liquid Glass center bubble with mascot slot & live step status",
+      "Floating Karli center medallion with animated mascot slot & live step status",
       "Antigravity CLI (ACP) protocol support alongside Claude Code & Codex BYO subscriptions",
       "iMessage-style chat bubbles with universal file attachments (+ button)",
-      "Full Settings page with Default, Secondary & Tertiary AI model routing",
+      "Full Settings modal with Default, Secondary & Tertiary AI model routing",
     ],
   },
   {
@@ -68,7 +82,9 @@ export function AccountModal({
   hostName,
   isConnected,
   collapsed = false,
+  variant = "profile",
   onOpenSettings,
+  onOpenShortcuts,
   onOpenIosApp,
   onSignOut,
 }: AccountModalProps): React.ReactElement {
@@ -77,27 +93,40 @@ export function AccountModal({
     null,
   );
 
+  const isRail = variant === "rail-menu";
+
   return (
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-        <PopoverTrigger
-          aria-label={`Account menu for ${userName}`}
-          title={userName}
-          className="karli-account-trigger"
-        >
-          <span className="karli-user-avatar" aria-hidden="true">
-            {userAvatarUrl ? (
-              <img src={userAvatarUrl} alt="" className="karli-user-avatar-img" />
-            ) : (
-              userInitials
-            )}
-          </span>
-          {!collapsed ? <span className="karli-user-name">{userName}</span> : null}
-        </PopoverTrigger>
+        {isRail ? (
+          <PopoverTrigger
+            aria-label="Menu and Settings"
+            title="Menu & Settings (⌘,)"
+            className="karli-rail-btn"
+            data-active={menuOpen ? "true" : "false"}
+          >
+            <MenuEqualsGlassIcon size={20} />
+          </PopoverTrigger>
+        ) : (
+          <PopoverTrigger
+            aria-label={`Account menu for ${userName}`}
+            title={userName}
+            className="karli-account-trigger"
+          >
+            <span className="karli-user-avatar" aria-hidden="true">
+              {userAvatarUrl ? (
+                <img src={userAvatarUrl} alt="" className="karli-user-avatar-img" />
+              ) : (
+                userInitials
+              )}
+            </span>
+            {!collapsed ? <span className="karli-user-name">{userName}</span> : null}
+          </PopoverTrigger>
+        )}
 
         <PopoverContent
-          side={collapsed ? "right" : "top"}
-          align={collapsed ? "end" : "start"}
+          side={isRail || collapsed ? "right" : "top"}
+          align={isRail || collapsed ? "end" : "start"}
           sideOffset={10}
           className="karli-account-popover"
         >
@@ -124,15 +153,29 @@ export function AccountModal({
           <div className="karli-account-menu-divider" />
 
           <div className="karli-account-menu-list">
+            {onOpenShortcuts ? (
+              <Button
+                className="karli-account-menu-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenShortcuts();
+                }}
+              >
+                <KeyboardGlassIcon size={16} />
+                <span className="karli-account-menu-label">Keyboard shortcuts</span>
+                <kbd className="karli-account-menu-kbd">⌘/</kbd>
+              </Button>
+            ) : null}
+
             <Button
               className="karli-account-menu-item"
               onClick={() => {
                 setMenuOpen(false);
-                onOpenSettings();
+                onOpenIosApp();
               }}
             >
-              <SettingsGlassIcon size={16} />
-              <span>Settings</span>
+              <IosAppGlassIcon size={16} />
+              <span className="karli-account-menu-label">Get the iOS App</span>
             </Button>
 
             <Button
@@ -143,7 +186,7 @@ export function AccountModal({
               }}
             >
               <ChangelogGlassIcon size={16} />
-              <span>Changelogs</span>
+              <span className="karli-account-menu-label">Changelogs</span>
             </Button>
 
             <Button
@@ -154,24 +197,25 @@ export function AccountModal({
               }}
             >
               <SupportGlassIcon size={16} />
-              <span>Support</span>
-            </Button>
-
-            <Button
-              className="karli-account-menu-item"
-              onClick={() => {
-                setMenuOpen(false);
-                onOpenIosApp();
-              }}
-            >
-              <IosAppGlassIcon size={16} />
-              <span>Get the iOS App</span>
+              <span className="karli-account-menu-label">Support</span>
             </Button>
           </div>
 
           <div className="karli-account-menu-divider" />
 
           <div className="karli-account-menu-list">
+            <Button
+              className="karli-account-menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenSettings();
+              }}
+            >
+              <SettingsGlassIcon size={16} />
+              <span className="karli-account-menu-label">Settings</span>
+              <kbd className="karli-account-menu-kbd">⌘,</kbd>
+            </Button>
+
             <Button
               className="karli-account-menu-item karli-account-menu-danger"
               onClick={() => {
@@ -180,7 +224,7 @@ export function AccountModal({
               }}
             >
               <SignOutGlassIcon size={16} />
-              <span>Sign Out</span>
+              <span className="karli-account-menu-label">Sign Out</span>
             </Button>
           </div>
         </PopoverContent>

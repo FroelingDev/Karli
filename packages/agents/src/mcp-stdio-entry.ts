@@ -76,6 +76,7 @@ async function main(): Promise<void> {
     macAppAction: (params) => callDaemon("mac_app_action", params),
     secretList: () => callDaemon("secret_list", {}),
     secretRequest: (params) => callDaemon("secret_request", params),
+    requestApproval: (params) => callDaemon("request_approval", params),
     pluginList: () => callDaemon("plugin_list", {}),
     skillList: () => callDaemon("skill_list", {}),
     skillRead: (params) => callDaemon("skill_read", params),
