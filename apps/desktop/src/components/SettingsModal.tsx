@@ -133,7 +133,8 @@ const ACCENT_SWATCHES: Array<{
   description: string;
 }> = [
   { id: "emerald", label: "Emerald", swatch: "#14ab8f", description: "Calm teal-green" },
-  { id: "blue", label: "Electric Blue", swatch: "#2589ff", description: "Vibrant macOS blue" },
+  { id: "blue", label: "Electric Blue", swatch: "#1793ff", description: "Crisp Muse blue" },
+  { id: "cocoa", label: "Warm Cocoa", swatch: "#684730", description: "Muse earthy clay bubbles" },
   { id: "violet", label: "Violet", swatch: "#8b5cf6", description: "Rich indigo-purple" },
   { id: "rose", label: "Rose", swatch: "#f43f5e", description: "Warm crimson-rose" },
   { id: "amber", label: "Amber", swatch: "#f59e0b", description: "Golden amber" },

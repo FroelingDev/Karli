@@ -34,7 +34,6 @@ import {
   DocsGlassIcon,
   ExpandGlassIcon,
   LinkGlassIcon,
-  LockGlassIcon,
   PlusGlassIcon,
   SearchGlassIcon,
   SheetsGlassIcon,
@@ -54,6 +53,10 @@ export interface ArtifactsPageProps {
   collaboratorsByArtifact: Record<string, ArtifactCollaborator[]>;
   daemonUrl: string;
   currentUserName: string;
+  externalCategory?: ArtifactCategory | "all";
+  externalTab?: ArtifactFilterTab;
+  externalQuery?: string;
+  initialCreatorOpen?: boolean;
   onOpenArtifact: (artifact: Artifact, layout?: "split" | "full") => void;
   onOpenMultipleArtifacts: (artifacts: Artifact[], layout?: "split" | "full") => void;
   onLaunchNewArtifactChat: (category: ArtifactCategory, teamId?: string | null) => Promise<void>;
@@ -117,14 +120,164 @@ export function renderCategoryIcon(
   }
 }
 
-function buildPreviewSnippet(artifact: Artifact): string {
-  const stripped = artifact.sourceCode
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return stripped.slice(0, 150) || `${artifact.kind} artifact`;
+function formatArtifactDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Recently";
+  const now = new Date();
+  const diffDays = Math.floor(
+    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+      new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) /
+      86_400_000,
+  );
+  if (diffDays <= 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return date.toLocaleDateString(undefined, { weekday: "short" });
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function ArtifactMiniPreview({
+  artifact,
+  category,
+  accent,
+}: {
+  artifact: Artifact;
+  category: ArtifactCategory;
+  accent: string;
+}): React.ReactElement {
+  const title = artifact.title || "Untitled";
+
+  if (category === "whiteboard") {
+    return (
+      <div className="karli-mini-canvas karli-mini-whiteboard" aria-hidden="true">
+        <div className="karli-mini-wb-heading">{title}</div>
+        <div className="karli-mini-wb-notes">
+          <span className="karli-mini-sticky karli-mini-sticky-yellow" />
+          <span className="karli-mini-sticky karli-mini-sticky-blue" />
+          <span className="karli-mini-sticky karli-mini-sticky-rose" />
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "docs") {
+    return (
+      <div className="karli-mini-canvas karli-mini-docs" aria-hidden="true">
+        <div className="karli-mini-doc-sheet">
+          <div className="karli-mini-doc-title">{title}</div>
+          <div className="karli-mini-doc-line" style={{ width: "88%" }} />
+          <div className="karli-mini-doc-line" style={{ width: "74%" }} />
+          <div className="karli-mini-doc-line" style={{ width: "92%" }} />
+          <div className="karli-mini-doc-line" style={{ width: "58%" }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "slides") {
+    return (
+      <div className="karli-mini-canvas karli-mini-slides" aria-hidden="true">
+        <div className="karli-mini-slide-stage">
+          <div className="karli-mini-slide-pill" style={{ background: accent }} />
+          <div className="karli-mini-slide-title">{title}</div>
+          <div className="karli-mini-doc-line" style={{ width: "62%" }} />
+        </div>
+        <div className="karli-mini-slide-strip">
+          <span className="karli-mini-slide-thumb" data-active="true" />
+          <span className="karli-mini-slide-thumb" />
+          <span className="karli-mini-slide-thumb" />
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "sheets") {
+    return (
+      <div className="karli-mini-canvas karli-mini-sheets" aria-hidden="true">
+        <div className="karli-mini-sheet-grid">
+          <span className="karli-mini-sheet-head" />
+          <span className="karli-mini-sheet-head" />
+          <span className="karli-mini-sheet-head" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+          <span className="karli-mini-sheet-cell" />
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "data") {
+    return (
+      <div className="karli-mini-canvas karli-mini-data" aria-hidden="true">
+        <div className="karli-mini-data-kpis">
+          <span className="karli-mini-kpi" />
+          <span className="karli-mini-kpi" />
+          <span className="karli-mini-kpi" />
+        </div>
+        <div className="karli-mini-bars">
+          <span style={{ height: "44%", background: accent }} />
+          <span style={{ height: "72%", background: accent }} />
+          <span style={{ height: "58%", background: accent }} />
+          <span style={{ height: "90%", background: accent }} />
+          <span style={{ height: "66%", background: accent }} />
+          <span style={{ height: "82%", background: accent }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "video-editing") {
+    return (
+      <div className="karli-mini-canvas karli-mini-video" aria-hidden="true">
+        <div className="karli-mini-video-frame">
+          <div className="karli-mini-video-title">{title}</div>
+        </div>
+        <div className="karli-mini-video-tracks">
+          <span style={{ width: "42%", background: accent }} />
+          <span style={{ width: "28%", background: "rgba(255,255,255,0.22)" }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (category === "design" || category === "design-system") {
+    return (
+      <div className="karli-mini-canvas karli-mini-design" aria-hidden="true">
+        <div className="karli-mini-swatches">
+          <span style={{ background: accent }} />
+          <span style={{ background: "#1793ff" }} />
+          <span style={{ background: "#0e9f84" }} />
+          <span style={{ background: "#e2b96f" }} />
+        </div>
+        <div className="karli-mini-design-card">
+          <div className="karli-mini-doc-title">{title}</div>
+          <div className="karli-mini-doc-line" style={{ width: "70%" }} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="karli-mini-canvas karli-mini-app" aria-hidden="true">
+      <div className="karli-mini-app-bar">
+        <span />
+        <span />
+        <span />
+      </div>
+      <div className="karli-mini-app-body">
+        <div className="karli-mini-app-title">{title}</div>
+        <div className="karli-mini-app-cols">
+          <span />
+          <span />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -140,6 +293,10 @@ export function ArtifactsPage({
   collaboratorsByArtifact,
   daemonUrl,
   currentUserName,
+  externalCategory,
+  externalTab,
+  externalQuery,
+  initialCreatorOpen = false,
   onOpenArtifact,
   onOpenMultipleArtifacts,
   onLaunchNewArtifactChat,
@@ -153,13 +310,25 @@ export function ArtifactsPage({
   onRemoveTeamMember,
   onDeleteTeam,
 }: ArtifactsPageProps): React.ReactElement {
-  const [tab, setTab] = React.useState<ArtifactFilterTab>("all");
+  const [internalTab, setInternalTab] = React.useState<ArtifactFilterTab>("all");
   const [selectedTeamId, setSelectedTeamId] = React.useState<string>("all");
-  const [categoryFilter, setCategoryFilter] = React.useState<ArtifactCategory | "all">("all");
-  const [query, setQuery] = React.useState("");
+  const [internalCategoryFilter, setInternalCategoryFilter] = React.useState<
+    ArtifactCategory | "all"
+  >("all");
+  const [internalQuery, setInternalQuery] = React.useState("");
+
+  const tab = externalTab ?? internalTab;
+  const setTab = setInternalTab;
+  const categoryFilter = externalCategory ?? internalCategoryFilter;
+  const setCategoryFilter = setInternalCategoryFilter;
+  const query = externalQuery ?? internalQuery;
+  const setQuery = setInternalQuery;
 
   // Creation Studio state
-  const [creatorOpen, setCreatorOpen] = React.useState(false);
+  const [creatorOpen, setCreatorOpen] = React.useState(initialCreatorOpen);
+  React.useEffect(() => {
+    if (initialCreatorOpen) setCreatorOpen(true);
+  }, [initialCreatorOpen]);
   const [multiSelectMode, setMultiSelectMode] = React.useState(false);
   const [selectedCategories, setSelectedCategories] = React.useState<ArtifactCategory[]>([
     "docs",
@@ -331,10 +500,16 @@ export function ArtifactsPage({
           {/* Header with Team Space Controls */}
           <div className="karli-fullpage-header">
             <div>
-              <h1 className="karli-fullpage-title">Artifacts</h1>
-              <p className="karli-artifacts-subtitle">
-                Click any format to start a dedicated chat canvas — locked to you by default, with 1-click team sharing.
-              </p>
+              <h1 className="karli-fullpage-title">
+                {categoryFilter === "all"
+                  ? tab === "shared"
+                    ? "Team & Shared"
+                    : tab === "yours"
+                      ? "Your Spaces"
+                      : "Spaces & Artifacts"
+                  : (ARTIFACT_TEMPLATE_CATALOG.find((t) => t.category === categoryFilter)
+                      ?.label ?? "Artifacts")}
+              </h1>
             </div>
 
             <div className="karli-artifacts-header-actions">
@@ -647,48 +822,50 @@ export function ArtifactsPage({
             </div>
           ) : null}
 
-          {/* Tabs + Search */}
-          <div className="karli-fullpage-subbar">
-            <div className="karli-underline-tabs" role="tablist">
-              {(
-                [
-                  { id: "all", label: `All (${artifacts.length})` },
-                  { id: "yours", label: `Yours (${yoursCount})` },
-                  { id: "shared", label: `Team & Shared (${sharedCount})` },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  className="karli-underline-tab"
-                  data-active={tab === t.id ? "true" : "false"}
-                  onClick={() => setTab(t.id)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+          {/* Tabs + Search (hidden when driven by Library sidebar) */}
+          {externalTab === undefined && externalQuery === undefined ? (
+            <div className="karli-fullpage-subbar">
+              <div className="karli-underline-tabs" role="tablist">
+                {(
+                  [
+                    { id: "all", label: `All (${artifacts.length})` },
+                    { id: "yours", label: `Yours (${yoursCount})` },
+                    { id: "shared", label: `Team & Shared (${sharedCount})` },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    className="karli-underline-tab"
+                    data-active={tab === t.id ? "true" : "false"}
+                    onClick={() => setTab(t.id)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
 
-            <div className="karli-fullpage-tools">
-              <div className="karli-inline-search">
-                <SearchGlassIcon size={14} />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search artifacts or teams…"
-                  aria-label="Filter artifacts"
-                />
+              <div className="karli-fullpage-tools">
+                <div className="karli-inline-search">
+                  <SearchGlassIcon size={14} />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search artifacts or teams…"
+                    aria-label="Filter artifacts"
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
 
-          {/* "Make something new" 7-Tile Template Strip */}
+          {/* Refined Muse "Make something new" Strip */}
           <section className="karli-templates-section">
             <div className="karli-templates-head-row">
-              <div className="karli-templates-heading">Make something new</div>
+              <div className="karli-templates-heading">Create something new</div>
               <button
                 type="button"
                 className="karli-multi-mode-toggle"
@@ -715,11 +892,16 @@ export function ArtifactsPage({
                     data-selected={isSelected ? "true" : "false"}
                     onClick={() => handleSelectTemplateTile(tpl.category)}
                   >
-                    <div
-                      className="karli-template-swatch"
-                      style={{ background: tpl.gradient }}
-                    >
-                      {renderCategoryIcon(tpl.category, 22)}
+                    <div className="karli-template-swatch karli-template-swatch-muse">
+                      <span
+                        className="karli-template-icon-badge"
+                        style={{
+                          background: `color-mix(in srgb, ${tpl.accent} 16%, transparent)`,
+                          color: tpl.accent,
+                        }}
+                      >
+                        {renderCategoryIcon(tpl.category, 19)}
+                      </span>
                       {isSelected ? (
                         <span className="karli-template-check" aria-hidden="true">
                           <CheckGlassIcon size={11} />
@@ -845,192 +1027,213 @@ export function ArtifactsPage({
             ) : null}
           </section>
 
-          {/* Category Filter Chips */}
-          <div className="karli-cat-filter-row" role="group" aria-label="Filter by type">
-            <button
-              type="button"
-              className="karli-cat-filter-chip"
-              data-active={categoryFilter === "all" ? "true" : "false"}
-              onClick={() => setCategoryFilter("all")}
-            >
-              All types
-            </button>
-            {ARTIFACT_TEMPLATE_CATALOG.map((tpl) => (
+          {/* Category Filter Chips (only when not driven by Library sidebar) */}
+          {externalCategory === undefined ? (
+            <div className="karli-cat-filter-row" role="group" aria-label="Filter by type">
               <button
-                key={tpl.category}
                 type="button"
                 className="karli-cat-filter-chip"
-                data-active={categoryFilter === tpl.category ? "true" : "false"}
-                onClick={() => setCategoryFilter(tpl.category)}
+                data-active={categoryFilter === "all" ? "true" : "false"}
+                onClick={() => setCategoryFilter("all")}
               >
-                {renderCategoryIcon(tpl.category, 13)}
-                <span>{tpl.label}</span>
+                All types
               </button>
-            ))}
-          </div>
+              {ARTIFACT_TEMPLATE_CATALOG.map((tpl) => (
+                <button
+                  key={tpl.category}
+                  type="button"
+                  className="karli-cat-filter-chip"
+                  data-active={categoryFilter === tpl.category ? "true" : "false"}
+                  onClick={() => setCategoryFilter(tpl.category)}
+                >
+                  {renderCategoryIcon(tpl.category, 13)}
+                  <span>{tpl.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
 
-          {/* 3-Column Visual Artifact Grid */}
+          {/* Muse-Style Spaces & Artifacts Grid (Recent + All) */}
           {filtered.length === 0 ? (
             <div className="karli-gallery-empty">
               <ArtifactGlassIcon size={28} />
               <h3>
                 {tab === "shared"
-                  ? "No team or shared artifacts yet"
-                  : "No matching artifacts yet"}
+                  ? "No team or shared spaces yet"
+                  : "No matching spaces yet"}
               </h3>
               <p>
                 {tab === "shared"
                   ? "Create a Team above or share any artifact to start collaborating in real time."
-                  : "Pick any template above (Docs, Slides, Sheets, Design, Data, Whiteboard, or App) to launch a live studio or build with Karli."}
+                  : "Pick any format above (Docs, Slides, Sheets, Design, Data, Whiteboard, Video, or App) to launch a live studio or build with Karli."}
               </p>
             </div>
           ) : (
-            <div className="karli-artifacts-grid">
-              {filtered.map((art) => {
-                const cat = inferArtifactCategory(art);
-                const tpl = ARTIFACT_TEMPLATE_CATALOG.find((t) => t.category === cat)!;
-                const team = art.teamId ? teamById.get(art.teamId) : undefined;
-                const activeCollabs = collaboratorsByArtifact[art.id] ?? [];
-                const collabUrl = `${daemonUrl}/collab/${encodeURIComponent(art.shareCode || art.id)}`;
+            (() => {
+              const showSections =
+                filtered.length > 3 && !query.trim() && categoryFilter === "all";
+              const sections = showSections
+                ? [
+                    { label: "Recent", items: filtered.slice(0, 3) },
+                    { label: "All spaces", items: filtered.slice(3) },
+                  ]
+                : [{ label: "Spaces", items: filtered }];
 
-                return (
-                  <div key={art.id} className="karli-artifact-grid-card">
-                    <button
-                      type="button"
-                      className="karli-artifact-thumb"
-                      onClick={() => onOpenArtifact(art, "split")}
-                    >
-                      <div
-                        className="karli-artifact-thumb-accent"
-                        style={{ background: tpl.gradient }}
-                      />
-                      <div className="karli-artifact-thumb-paper">
-                        <div className="karli-artifact-thumb-top">
-                          <span
-                            className="karli-artifact-thumb-cat"
-                            style={{ color: tpl.accent }}
-                          >
-                            {renderCategoryIcon(cat, 13)}
-                            <span>{tpl.label}</span>
-                          </span>
-                          {activeCollabs.length > 0 ? (
-                            <span className="karli-live-presence-dots" title="Live collaborators">
-                              {activeCollabs.slice(0, 3).map((c) => (
-                                <span
-                                  key={c.id}
-                                  className="karli-presence-dot"
-                                  style={{ background: c.color }}
+              return (
+                <div className="karli-artifacts-sections">
+                  {sections.map((section) => (
+                    <section key={section.label} className="karli-artifacts-section">
+                      {showSections ? (
+                        <h2 className="karli-artifacts-section-heading">{section.label}</h2>
+                      ) : null}
+                      <div className="karli-artifacts-grid">
+                        {section.items.map((art) => {
+                          const cat = inferArtifactCategory(art);
+                          const tpl =
+                            ARTIFACT_TEMPLATE_CATALOG.find((t) => t.category === cat) ??
+                            ARTIFACT_TEMPLATE_CATALOG[0]!;
+                          const team = art.teamId ? teamById.get(art.teamId) : undefined;
+                          const activeCollabs = collaboratorsByArtifact[art.id] ?? [];
+                          const collabUrl = `${daemonUrl}/collab/${encodeURIComponent(art.shareCode || art.id)}`;
+
+                          return (
+                            <div key={art.id} className="karli-muse-space-card">
+                              <button
+                                type="button"
+                                className="karli-muse-space-preview"
+                                onClick={() => onOpenArtifact(art, "split")}
+                              >
+                                <ArtifactMiniPreview
+                                  artifact={art}
+                                  category={cat}
+                                  accent={tpl.accent}
                                 />
-                              ))}
-                              <span>{activeCollabs.length} live</span>
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="karli-artifact-thumb-title">{art.title}</div>
-                        <div className="karli-artifact-thumb-snippet">
-                          {buildPreviewSnippet(art)}
-                        </div>
-                      </div>
-                    </button>
+                                {activeCollabs.length > 0 ? (
+                                  <span
+                                    className="karli-live-presence-dots karli-muse-space-presence"
+                                    title="Live collaborators"
+                                  >
+                                    {activeCollabs.slice(0, 3).map((c) => (
+                                      <span
+                                        key={c.id}
+                                        className="karli-presence-dot"
+                                        style={{ background: c.color }}
+                                      />
+                                    ))}
+                                    <span>{activeCollabs.length} live</span>
+                                  </span>
+                                ) : null}
+                              </button>
 
-                    <div className="karli-artifact-grid-meta-row">
-                      <div className="karli-artifact-grid-meta">
-                        <button
-                          type="button"
-                          className="karli-artifact-grid-title-btn"
-                          onClick={() => onOpenArtifact(art, "split")}
-                        >
-                          {art.title}
-                        </button>
-                        <div className="karli-artifact-grid-sub">
-                          <span>v{art.version}</span>
-                          {team ? (
-                            <span className="karli-grid-team-tag">
-                              <UsersGlassIcon size={11} />
-                              <span>{team.name}</span>
-                            </span>
-                          ) : art.accessLevel && art.accessLevel !== "only-you" ? (
-                            <span className="karli-grid-team-tag">Shared</span>
-                          ) : (
-                            <span className="karli-grid-private-tag" title="Only you">
-                              <LockGlassIcon size={10} />
-                              <span>Only you</span>
-                            </span>
-                          )}
-                          <span>
-                            ·{" "}
-                            {new Date(art.updatedAt).toLocaleDateString(undefined, {
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </span>
-                        </div>
-                      </div>
+                              <div className="karli-muse-space-footer">
+                                <button
+                                  type="button"
+                                  className="karli-muse-space-identity"
+                                  onClick={() => onOpenArtifact(art, "split")}
+                                >
+                                  <span
+                                    className="karli-muse-space-icon"
+                                    style={{
+                                      background: `color-mix(in srgb, ${tpl.accent} 16%, transparent)`,
+                                      color: tpl.accent,
+                                    }}
+                                  >
+                                    {renderCategoryIcon(cat, 17)}
+                                  </span>
+                                  <span className="karli-muse-space-copy">
+                                    <span className="karli-muse-space-title">{art.title}</span>
+                                    <span className="karli-muse-space-sub">
+                                      <span>{tpl.label}</span>
+                                      <span>·</span>
+                                      <span>{formatArtifactDate(art.updatedAt)}</span>
+                                      {team ? (
+                                        <>
+                                          <span>·</span>
+                                          <span className="karli-grid-team-tag">
+                                            <UsersGlassIcon size={10} />
+                                            <span>{team.name}</span>
+                                          </span>
+                                        </>
+                                      ) : art.accessLevel &&
+                                        art.accessLevel !== "only-you" ? (
+                                        <>
+                                          <span>·</span>
+                                          <span>Shared</span>
+                                        </>
+                                      ) : null}
+                                    </span>
+                                  </span>
+                                </button>
 
-                      <div className="karli-artifact-card-actions">
-                        <button
-                          type="button"
-                          title="Open split beside Chat"
-                          aria-label={`Open ${art.title} in split view`}
-                          className="karli-card-icon-btn"
-                          onClick={() => onOpenArtifact(art, "split")}
-                        >
-                          <SplitViewGlassIcon size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          title="Open fullscreen studio"
-                          aria-label={`Open ${art.title} fullscreen`}
-                          className="karli-card-icon-btn"
-                          onClick={() => onOpenArtifact(art, "full")}
-                        >
-                          <ExpandGlassIcon size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          title="Copy live multiplayer link"
-                          aria-label={`Copy collaboration link for ${art.title}`}
-                          className="karli-card-icon-btn"
-                          onClick={() =>
-                            handleCopyText(`link:${art.id}`, collabUrl).catch(
-                              () => undefined,
-                            )
-                          }
-                        >
-                          {copiedId === `link:${art.id}` ? (
-                            <CheckGlassIcon size={14} />
-                          ) : (
-                            <LinkGlassIcon size={14} />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          title="Duplicate artifact"
-                          aria-label={`Duplicate ${art.title}`}
-                          className="karli-card-icon-btn"
-                          onClick={() => {
-                            onDuplicateArtifact(art.id).catch(() => undefined);
-                          }}
-                        >
-                          <CopyGlassIcon size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          title="Delete artifact"
-                          aria-label={`Delete ${art.title}`}
-                          className="karli-card-icon-btn karli-card-icon-btn-danger"
-                          onClick={() => {
-                            onDeleteArtifact(art.id).catch(() => undefined);
-                          }}
-                        >
-                          <TrashGlassIcon size={14} />
-                        </button>
+                                <div className="karli-muse-space-actions">
+                                  <button
+                                    type="button"
+                                    title="Open split beside Chat"
+                                    aria-label={`Open ${art.title} in split view`}
+                                    className="karli-card-icon-btn"
+                                    onClick={() => onOpenArtifact(art, "split")}
+                                  >
+                                    <SplitViewGlassIcon size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Open fullscreen studio"
+                                    aria-label={`Open ${art.title} fullscreen`}
+                                    className="karli-card-icon-btn"
+                                    onClick={() => onOpenArtifact(art, "full")}
+                                  >
+                                    <ExpandGlassIcon size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Copy live multiplayer link"
+                                    aria-label={`Copy collaboration link for ${art.title}`}
+                                    className="karli-card-icon-btn"
+                                    onClick={() =>
+                                      handleCopyText(`link:${art.id}`, collabUrl).catch(
+                                        () => undefined,
+                                      )
+                                    }
+                                  >
+                                    {copiedId === `link:${art.id}` ? (
+                                      <CheckGlassIcon size={14} />
+                                    ) : (
+                                      <LinkGlassIcon size={14} />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Duplicate artifact"
+                                    aria-label={`Duplicate ${art.title}`}
+                                    className="karli-card-icon-btn"
+                                    onClick={() => {
+                                      onDuplicateArtifact(art.id).catch(() => undefined);
+                                    }}
+                                  >
+                                    <CopyGlassIcon size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Delete artifact"
+                                    aria-label={`Delete ${art.title}`}
+                                    className="karli-card-icon-btn karli-card-icon-btn-danger"
+                                    onClick={() => {
+                                      onDeleteArtifact(art.id).catch(() => undefined);
+                                    }}
+                                  >
+                                    <TrashGlassIcon size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    </section>
+                  ))}
+                </div>
+              );
+            })()
           )}
         </div>
       </div>

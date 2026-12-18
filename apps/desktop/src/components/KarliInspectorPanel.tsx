@@ -4,6 +4,7 @@ import type {
   Avatar,
   AvatarState,
   DetectedAgent,
+  KarliEvent,
   ModelRoutingSettings,
   SandboxTier,
   Schedule,
@@ -24,10 +25,14 @@ import {
   BackGlassIcon,
   BoltBadgeGlassIcon,
   BrandGlassIcon,
+  CalendarGlassIcon,
+  CaretRightGlassIcon,
   ChangelogGlassIcon,
+  CheckCircleGlassIcon,
   CheckGlassIcon,
   CloseGlassIcon,
   ConsoleGlassIcon,
+  DropdownGlassIcon,
   FingerprintGlassIcon,
   HeartFilledGlassIcon,
   ListBulletsGlassIcon,
@@ -37,7 +42,6 @@ import {
   RenameGlassIcon,
   ResetGlassIcon,
   SaveGlassIcon,
-  ScheduleGlassIcon,
   SettingsGlassIcon,
   ShieldCheckGlassIcon,
   TrashGlassIcon,
@@ -54,6 +58,7 @@ export interface KarliInspectorPanelProps {
   artifacts: Artifact[];
   skills: KarliSkillInfo[];
   memoryFiles: KarliMemoryFileInfo[];
+  recentEvents?: KarliEvent[];
   activeThread?: Thread;
   avatar?: Avatar | null;
   avatarState?: AvatarState;
@@ -145,6 +150,94 @@ function formatShortCardDate(iso: string | null | undefined): string {
   return `${mm}.${dd}.${yy}`;
 }
 
+interface ActivityTimelineItem {
+  id: string;
+  dayLabel: string;
+  title: string;
+  subtitle: string;
+  timeLabel: string;
+  artifactId?: string;
+}
+
+function formatDayBucket(date: Date, now: Date): string {
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diffDays = Math.round((startOfToday - startOfTarget) / 86_400_000);
+  if (diffDays <= 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function formatShortTime(date: Date): string {
+  return date
+    .toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    .toLowerCase();
+}
+
+function summarizeActivityTitle(text: string): { title: string; subtitle: string } {
+  const clean = text
+    .replace(/[#*_`>[\]]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return { title: "Replied in chat", subtitle: "Completed response" };
+  const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] ?? clean;
+  const title =
+    firstSentence.length > 46 ? `${firstSentence.slice(0, 45).trimEnd()}…` : firstSentence;
+  const rest = clean.slice(firstSentence.length).trim() || clean;
+  const subtitle = rest.length > 74 ? `${rest.slice(0, 73).trimEnd()}…` : rest;
+  return { title, subtitle };
+}
+
+function buildActivityGroups(events: KarliEvent[]): Array<{
+  dayLabel: string;
+  items: ActivityTimelineItem[];
+}> {
+  const now = new Date();
+  const items: ActivityTimelineItem[] = [];
+  const reversed = [...events].reverse();
+
+  for (const ev of reversed) {
+    if (items.length >= 16) break;
+    const dt = new Date(ev.createdAt);
+    if (Number.isNaN(dt.getTime())) continue;
+    const dayLabel = formatDayBucket(dt, now);
+    const timeLabel = formatShortTime(dt);
+
+    if (ev.kind === "artifact_updated" && ev.payload.origin !== "user") {
+      const art = ev.payload.artifact;
+      items.push({
+        id: ev.id,
+        dayLabel,
+        title: art.version > 1 ? `Updated ${art.title}` : `Created ${art.title}`,
+        subtitle: `${art.kind} · v${art.version}`,
+        timeLabel,
+        artifactId: art.id,
+      });
+    } else if (ev.kind === "karli_message") {
+      const { title, subtitle } = summarizeActivityTitle(ev.payload.text);
+      items.push({
+        id: ev.id,
+        dayLabel,
+        title,
+        subtitle,
+        timeLabel,
+        artifactId: ev.payload.artifactId,
+      });
+    }
+  }
+
+  const groups: Array<{ dayLabel: string; items: ActivityTimelineItem[] }> = [];
+  for (const item of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.dayLabel === item.dayLabel) {
+      last.items.push(item);
+    } else {
+      groups.push({ dayLabel: item.dayLabel, items: [item] });
+    }
+  }
+  return groups;
+}
+
 /**
  * Right-hand Karli Inspector Panel opened by clicking the center top Karli bubble.
  * Surfaces Identity (SOUL & MEMORY editorial cards), Routines & Computer,
@@ -161,6 +254,7 @@ export function KarliInspectorPanel({
   artifacts,
   skills,
   memoryFiles,
+  recentEvents = [],
   activeThread,
   avatar = null,
   avatarState = "idle",
@@ -183,7 +277,13 @@ export function KarliInspectorPanel({
   onAskCreateSkill,
   onClose,
 }: KarliInspectorPanelProps): React.ReactElement {
-  const [tab, setTab] = React.useState<InspectorTab>("memory");
+  const [tab, setTab] = React.useState<InspectorTab>("activity");
+  const [tasksExpanded, setTasksExpanded] = React.useState(true);
+  const [collapsedDays, setCollapsedDays] = React.useState<Record<string, boolean>>({});
+  const activityGroups = React.useMemo(
+    () => buildActivityGroups(recentEvents),
+    [recentEvents],
+  );
 
   // Memory tab state (null = Muse SOUL/MEMORY editorial card grid, non-null = inline editor)
   const [editingMemoryFile, setEditingMemoryFile] =
@@ -400,49 +500,131 @@ export function KarliInspectorPanel({
         {tab === "activity" ? (
           <>
             <div className="karli-inspector-section">
-              <div className="karli-inspector-section-head">
-                <span>Routines</span>
-                <button
-                  type="button"
-                  className="karli-inspector-link-btn"
-                  onClick={onOpenSchedulesPage}
-                >
-                  View all
-                </button>
-              </div>
+              <button
+                type="button"
+                className="karli-inspector-collapse-head"
+                aria-expanded={tasksExpanded}
+                onClick={() => setTasksExpanded((prev) => !prev)}
+              >
+                <span>
+                  {schedules.length === 0
+                    ? "Scheduled tasks"
+                    : `${schedules.length} scheduled ${schedules.length === 1 ? "task" : "tasks"}`}
+                </span>
+                {tasksExpanded ? (
+                  <DropdownGlassIcon size={13} />
+                ) : (
+                  <CaretRightGlassIcon size={13} />
+                )}
+              </button>
 
-              {schedules.length === 0 ? (
-                <div className="karli-inspector-card karli-inspector-empty-card">
-                  <span>No scheduled routines yet</span>
-                </div>
-              ) : (
-                <div className="karli-inspector-stack">
-                  {schedules.slice(0, 5).map((item) => (
-                    <div key={item.id} className="karli-inspector-card">
-                      <ScheduleGlassIcon size={16} />
-                      <div className="karli-inspector-card-copy">
-                        <strong>{item.name}</strong>
-                        <span>
-                          {item.enabled
-                            ? item.cronExpression ?? "Scheduled"
-                            : "Paused"}
+              {tasksExpanded ? (
+                schedules.length === 0 ? (
+                  <div className="karli-inspector-card karli-inspector-empty-card">
+                    <span>No scheduled tasks yet</span>
+                  </div>
+                ) : (
+                  <div className="karli-inspector-muse-list">
+                    {schedules.slice(0, 4).map((item) => (
+                      <div key={item.id} className="karli-inspector-task-row">
+                        <span
+                          className="karli-inspector-task-icon"
+                          data-active={item.enabled ? "true" : "false"}
+                        >
+                          <CalendarGlassIcon size={16} />
                         </span>
+                        <div className="karli-inspector-card-copy">
+                          <strong>{item.name}</strong>
+                          <span>
+                            {item.enabled
+                              ? item.cronExpression ?? "Scheduled"
+                              : "Paused"}
+                          </span>
+                        </div>
+                        <Switch
+                          aria-label={`Toggle ${item.name}`}
+                          checked={item.enabled}
+                          onCheckedChange={(checked) => {
+                            onToggleSchedule(item.id, checked).catch(() => undefined);
+                          }}
+                          className="karli-switch"
+                        >
+                          <SwitchThumb className="karli-switch-thumb" />
+                        </Switch>
                       </div>
-                      <Switch
-                        aria-label={`Toggle ${item.name}`}
-                        checked={item.enabled}
-                        onCheckedChange={(checked) => {
-                          onToggleSchedule(item.id, checked).catch(() => undefined);
-                        }}
-                        className="karli-switch"
-                      >
-                        <SwitchThumb className="karli-switch-thumb" />
-                      </Switch>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )
+              ) : null}
+
+              <button
+                type="button"
+                className="karli-inspector-see-all-btn"
+                onClick={onOpenSchedulesPage}
+              >
+                See all scheduled tasks
+              </button>
             </div>
+
+            {activityGroups.map((group) => {
+              const isCollapsed = Boolean(collapsedDays[group.dayLabel]);
+              return (
+                <div key={group.dayLabel} className="karli-inspector-section">
+                  <button
+                    type="button"
+                    className="karli-inspector-collapse-head"
+                    aria-expanded={!isCollapsed}
+                    onClick={() =>
+                      setCollapsedDays((prev) => ({
+                        ...prev,
+                        [group.dayLabel]: !prev[group.dayLabel],
+                      }))
+                    }
+                  >
+                    <span>{group.dayLabel}</span>
+                    {isCollapsed ? (
+                      <CaretRightGlassIcon size={13} />
+                    ) : (
+                      <DropdownGlassIcon size={13} />
+                    )}
+                  </button>
+
+                  {!isCollapsed ? (
+                    <div className="karli-inspector-timeline">
+                      {group.items.map((item) => {
+                        const art = item.artifactId
+                          ? artifacts.find((a) => a.id === item.artifactId)
+                          : undefined;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="karli-inspector-timeline-row"
+                            onClick={() => {
+                              if (art) onOpenArtifact(art);
+                            }}
+                            disabled={!art}
+                          >
+                            <span className="karli-inspector-timeline-icon" aria-hidden="true">
+                              <CheckCircleGlassIcon size={16} />
+                            </span>
+                            <span className="karli-inspector-timeline-copy">
+                              <strong>{item.title}</strong>
+                              <span className="karli-inspector-timeline-sub">
+                                {item.subtitle}
+                              </span>
+                              <span className="karli-inspector-timeline-time">
+                                {item.timeLabel}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
 
             <div className="karli-inspector-section">
               <div className="karli-inspector-section-head">
@@ -851,10 +1033,11 @@ export function KarliInspectorPanel({
               </div>
 
               {skills.length === 0 ? (
-                <div className="karli-inspector-card karli-inspector-empty-card">
+                <div className="karli-inspector-empty-center">
+                  <ShieldCheckGlassIcon size={26} />
+                  <strong>No skills yet</strong>
                   <span>
-                    Karli automatically creates &amp; upgrades reusable skills as you teach it
-                    workflows. Click New or ask Karli in chat.
+                    Teach Karli a workflow in chat or create a reusable playbook here.
                   </span>
                 </div>
               ) : (

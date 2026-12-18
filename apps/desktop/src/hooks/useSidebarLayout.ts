@@ -57,7 +57,7 @@ function saveSidebarLayout(layout: StoredSidebarLayout): void {
   }
 }
 
-export function useSidebarLayout() {
+export function useSidebarLayout(railOffset = 0) {
   const [layout, setLayout] = React.useState<StoredSidebarLayout>(loadSidebarLayout);
   const [isResizing, setIsResizing] = React.useState(false);
   const layoutRef = React.useRef(layout);
@@ -86,7 +86,7 @@ export function useSidebarLayout() {
       setIsResizing(true);
 
       const onPointerMove = (moveEvent: PointerEvent) => {
-        const next = resolveSidebarDrag(moveEvent.clientX);
+        const next = resolveSidebarDrag(moveEvent.clientX - railOffset);
         setLayout((prev) => {
           if (next.collapsed) {
             return prev.collapsed ? prev : { ...prev, collapsed: true };
@@ -108,7 +108,7 @@ export function useSidebarLayout() {
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", onPointerUp);
     },
-    [],
+    [railOffset],
   );
 
   const effectiveWidth = layout.collapsed ? SIDEBAR_COLLAPSED_WIDTH : layout.width;

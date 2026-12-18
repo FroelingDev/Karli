@@ -22,12 +22,12 @@ All color tokens live in [`packages/ui-desktop/src/tokens.css`](./packages/ui-de
 
 | Role | Token | Light Mode (Porcelain) | Dark Mode (Obsidian Graphite) |
 | --- | --- | --- | --- |
-| Primary canvas | `--karli-bg` | `#fafaf9` | `#0e0e0e` |
-| Canvas | `--karli-bg-canvas` | `#fafaf9` | `#0e0e0e` |
-| Sidebar | `--karli-sidebar-bg` | `#f3f3f1` | `#121212` |
-| Elevated surface | `--karli-surface` | `#ffffff` | `#161616` |
-| Solid popup/dialog | `--karli-surface-solid` | `#ffffff` | `#161616` |
-| Subtle fill / card | `--karli-surface-subtle` | `#eeeeec` | `#1c1c1c` |
+| Primary canvas | `--karli-bg` | `#fafaf9` | `#181819` |
+| Canvas | `--karli-bg-canvas` | `#fafaf9` | `#181819` |
+| Icon rail & sidebar | `--karli-sidebar-bg` | `#fafaf9` | `#181819` |
+| Elevated surface | `--karli-surface` | `#ffffff` | `#1f1f20` |
+| Solid popup/dialog | `--karli-surface-solid` | `#ffffff` | `#1f1f20` |
+| Subtle fill / card / composer | `--karli-surface-subtle` | `#f1f1ef` | `#28292b` |
 | Hairline border | `--karli-border` | `rgba(24, 24, 27, 0.08)` | `rgba(255, 255, 255, 0.08)` |
 | Emphasized border | `--karli-border-strong` | `rgba(24, 24, 27, 0.14)` | `rgba(255, 255, 255, 0.14)` |
 | Chrome hover wash | `--karli-chrome-hover` | `rgba(24, 24, 27, 0.06)` | `rgba(255, 255, 255, 0.06)` |
@@ -110,41 +110,49 @@ No frosted liquid-glass translucency (`backdrop-filter: blur`) on surfaces or co
 
 ## 6. Layout & Component Proportions
 
-### Shell & Left Sidebar (`252px`)
-1. **Top Row (macOS Traffic-Light Safe Area):** Right-aligned `30px` circular glass buttons for **Search** (opens `⌘K` Command Palette) and **`+` New Chat**.
-2. **Hero Main Bot Tile:** Centered `86px × 88px` rounded (`20px`) glass tile featuring Karli's mascot slot, subtle star badge, and `"Karli"` label. Opens Main Chat.
-3. **Workspace Navigation:** Compact rows underneath Karli for **Scheduled Tasks**, **Plugins & iOS**, and **Artifacts** with subtle count badges.
-4. **Chats List:** Scrollable list of additional chat sessions with soft-tinted `30px` circular glass avatars, title, and provider subtitle.
-5. **Bottom Account Footer:** User profile pill (avatar + name) opening the Account Popover (**Settings**, **Changelogs**, **Support**, **Get the iOS App**, **Sign Out**) + quick Settings button on the right.
+### Dual-Layer Shell: Left Icon Rail (`76px`) + Contextual Secondary Sidebar (`240px`)
+1. **Left Icon Rail (`76px`, Permanent):**
+   - Top macOS traffic-light safe area (`12px` inset centered over the `76px` rail). Displays Karli's circular `40px` avatar below traffic lights whenever viewing non-chat pages or open artifacts to jump straight back to Main Chat.
+   - Vertically centered primary icons (`42px` circular soft active fill): **Chat**, **Search (`⌘K`)**, **Scheduled Tasks**, **Spaces & Library**, **Connect Apps**, **Karli's Computer**, hairline divider, pinned recent artifacts, and **`+` Create a Space**.
+   - Bottom utility icons: **iOS Companion** and **`=` Menu Popover** (**Keyboard shortcuts `⌘/`**, **Get the iOS App**, **Changelogs**, **Support**, **Settings `⌘,`**, **Sign Out**).
+2. **Contextual Secondary Sidebar (`240px`, Resizable, Collapsible via `⌘B`):**
+   - **Chat Mode:** Pill search input + `...` options popover, **Main chat** active pill, collapsible **Channels** (iOS Companion, Karli's Computer with live status dots), and collapsible **Side chats** with inline `+` New side chat button and clean single-line Muse rows.
+   - **Library Mode:** Search pill, file-type navigation (`All spaces`, `Docs`, `Slides`, `Sheets`, `Design`, `Data`, `Whiteboard`, `Video`, `Apps`), and access filters (`Personal only`, `Team & Shared`).
+   - **Scheduled Tasks / Connect Apps Modes:** Clean view filters and category lists.
 
 ### Chat Stage (Edge-to-Edge, No Top Navigation Line)
 - **Floating Top Overlay:** Soft top fade gradient with NO hairline border.
-  - **Center:** Clickable floating **Karli** glass bubble (`min-width: 98px`, `padding: 6px 16px`, `30px` mascot slot positioned above `"Karli"`). Shows live current step (`Active thinking…`, `Writing plan…`, `Creating artifact…`, `Browsing…`, `Replying…`) while working. Clicking opens the right-hand **Karli Inspector Panel** (`344px`).
-  - **Right:** Single **Share** glass pill button (opens Share Flow dialog).
-- **iMessage Stream:** Max-width `720px`, centered, `84px` top clearance so messages glide smoothly beneath the floating Karli bubble. Grouped consecutive messages tighten spacing (`-6px`) with tail radius (`5px`) only on the final bubble of a speaker group.
+  - **Left:** When the secondary sidebar is collapsed, displays a compact **Chats** pill (`⌘B`).
+  - **Center:** Clickable floating **Karli** medallion (`52px` circular avatar + overlapping name pill). Shows live current step while working. Clicking opens the right-hand **Karli Inspector Panel** (`356px`).
+  - **Right:** Single **Share** matte pill button (opens Share Flow dialog).
+- **iMessage Stream:** Max-width `720px`, centered, `96px` top clearance, centered timestamp dividers (`Yesterday, 11:19 PM`, `8:25 AM`) across time gaps/days, and grouped `22px` bubbles with `6px` inner grouped corners (`data-pos`).
 - **Hover Actions & Selection:**
-  - Hovering any message reveals a floating glass bar with **Native Emoji React**, **Reply (`↩`)**, and **More (`...` → Copy / Copy message ID)**.
+  - Hovering any message reveals a floating bar with **Native Emoji React**, **Reply (`↩`)**, and **More (`...` → Copy / Copy message ID)**.
   - Selecting any chat text reveals a floating **`Add to chat ⌘L`** pill above the selection; clicking or pressing `⌘L` inserts a removable quote pill directly inside the composer.
 
-### Compact Pill Chat Composer (`44px` Single-Line Height)
-- Max-width `720px`, `min-height: 44px`, `padding: 5px 6px`, `border-radius: 9999px` (smoothly shifts to `22px` when multiline or when reply/quote pills are attached).
-- Flat solid fill + hairline border only — no inset sheen or floating drop shadow.
+### Compact Pill Chat Composer (`54px` Single-Line Height)
+- Max-width `720px`, `min-height: 54px`, `padding: 7px 11px`, `border-radius: 27px` (smoothly shifts to `22px` when multiline or when reply/quote pills are attached).
+- Flat solid fill (`--karli-composer-bg`) — no inset sheen or floating drop shadow.
 - Left: `32px × 32px` circular flat **`+`** button to attach any file (`*/*`, uploaded to daemon workspace).
-- Center: Auto-resizing `13.5px` textarea (`min-height: 20px`, `max-height: 140px`).
-- Right: `32px × 32px` circular flat emerald-teal **Send** button (solid brand fill, no glow or lip).
+- Center: Auto-resizing `15px` editor (`min-height: 24px`, `max-height: 156px`).
+- Right: `32px × 32px` circular flat **Send** disc.
 
-### Full-Page Views
-- **Artifact Full-Page Viewer (`ArtifactFullPageView`):** Edge-to-edge artifact canvas with floating top controls (Preview/Source switch, center title + version pill, top-right Notes drawer toggle, Share modal, and Close `X`), live text-selection quoting (`Ask Karli` / `Add Note`), and a floating bottom collapsible Karli chat dock.
-- **Karli Inspector Side Panel (`344px`):** Opens from the center Karli bubble with **Activity** (Routines with live switches, Karli's Computer & BYO providers, Model Routing), **Library** (all artifacts), and **Skills** (Karli-generated & host skills).
-- **Artifacts Gallery (`ArtifactsPage`):** `All / Yours / Shared` underline tabs, `"Make something new"` 7-tile template strip (**Docs, Slides, Sheets, Design, Data, Whiteboard, App**), and 3-column visual preview grid.
-- **Scheduled Tasks (`SchedulesPage`):** `Yours / Templates` underline tabs, inline search, **New task** emerald-teal pill button, and 2-column grid of routine cards with live active dots, toggles, Run Now, and Delete.
-- **Settings Modal (`SettingsModal` — T3 Code Style):** Opens as a centered modal (`940px × 670px`) over a blurred backdrop with a `224px` left sidebar (`Search /`, **General**, **Appearance**, **AI Models**, **Providers**, **Scheduled tasks**, **Mobile & iOS**, **About**). **Appearance** supports live Color Mode (**System / Dark / Light**), selectable Accent Colors (**Emerald**, **Electric Blue**, **Violet**, **Rose**, **Amber**, **Graphite**), and Surface Palettes (**Obsidian**, **Midnight Slate**, **Warm Stone**) — all persisted via `data-theme`, `data-surface`, and `data-accent` on `<html>`. **AI Models** configures `1. Default → 2. Secondary → 3. Tertiary` routing from live entitled BYO CLI catalogs.
+### Full-Canvas Workspace Views & Inspector
+- **Artifact Full-Page & Split-Pane Viewer (`ArtifactFullPageView`):** Edge-to-edge or side-by-side split-pane artifact canvas with live text-selection quoting (`Ask Karli` / `Add Note`) and collaborative presence.
+- **Karli Inspector Side Panel (`356px`):** Opens from the center Karli medallion with 4 segmented tabs: **Activity** (collapsible `X scheduled tasks` + `See all scheduled tasks` + day-grouped Recent Activity timeline + Computer & AI Models), **Skills & Guardrails**, **Identity** (Profile card + **SOUL** & **MEMORY** editorial cards + Chat Context Summary), and **Library**.
+- **Spaces & Artifacts Library (`ArtifactsPage`):** Native full-canvas view (driven by the Library secondary sidebar) with a calm matte `"Create something new"` 8-studio strip, `Recent` and `All spaces` sections, and miniature visual previews per category.
+- **Scheduled Tasks (`SchedulesPage`) & Connect Apps (`ConnectAppsModal` embedded):** Native full-canvas views inside the app shell.
+- **Settings Modal (`SettingsModal`):** Centered modal (`940px × 670px`) with **General**, **Appearance** (System/Dark/Light, Emerald/Electric Blue/Warm Cocoa/Violet/Rose/Amber/Graphite accents, Obsidian/Midnight Slate/Warm Stone surfaces), **Character**, **AI Models**, **Computer**, **Providers**, **Secrets**, **Mobile & iOS**, and **About**.
 
 ---
 
 ## 7. Keyboard Shortcuts & Accessibility
 
 - **`⌘K` / `Ctrl+K`:** Toggle Command Palette Search (`SearchPaletteModal`) with `↑ / ↓ / Enter / Esc`.
+- **`⌘B` / `Ctrl+B`:** Toggle the contextual secondary sidebar.
+- **`⌘N` / `Ctrl+N`:** Create a new side chat.
+- **`⌘,` / `Ctrl+,`:** Open Settings.
+- **`⌘/` / `Ctrl+/`:** Open Keyboard Shortcuts modal (`KeyboardShortcutsModal`).
 - **`⌘L` / `Ctrl+L`:** Add highlighted text from chat directly into the composer as a quoted reference.
 - **`Enter` / `Shift+Enter`:** Send message / insert newline.
 - **Primitives:** All interactive overlays, menus, selects, switches, tabs, and dialogs MUST use `@ui-sdk/react/*` primitives for accessible focus management, top-layer positioning, and ARIA semantics.

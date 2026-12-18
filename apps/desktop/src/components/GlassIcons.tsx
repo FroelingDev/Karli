@@ -11,13 +11,17 @@ import {
   ArrowUp,
   Article,
   Broadcast,
+  CalendarBlank,
   CaretDown,
+  CaretRight,
   ChalkboardSimple,
   ChartBar,
   ChatCircle,
   ChatCircleDots,
   ChatTeardropText,
   Check,
+  CheckCircle,
+  CheckSquare,
   Clock,
   ClockCounterClockwise,
   Code,
@@ -29,6 +33,7 @@ import {
   DotsThree,
   DownloadSimple,
   EnvelopeSimple,
+  Equals,
   Export,
   Eye,
   EyeSlash,
@@ -41,6 +46,7 @@ import {
   HardDrives,
   Heart,
   Image,
+  Keyboard,
   Lightning,
   LinkSimple,
   ListBullets,
@@ -52,6 +58,7 @@ import {
   PencilSimple,
   Play,
   Plus,
+  PlusSquare,
   PresentationChart,
   PushPin,
   PuzzlePiece,
@@ -64,6 +71,7 @@ import {
   PawPrint,
   Smiley,
   Sparkle,
+  SquaresFour,
   Stack,
   Star,
   Swatches,
@@ -201,3 +209,11 @@ export const UploadGlassIcon = wrapPhosphor(UploadSimple, 16, "light");
 export const EyeSlashGlassIcon = wrapPhosphor(EyeSlash, 15, "light");
 export const MailGlassIcon = wrapPhosphor(EnvelopeSimple, 20, "light");
 export const ArrowRightGlassIcon = wrapPhosphor(ArrowRight, 15, "regular");
+export const MenuEqualsGlassIcon = wrapPhosphor(Equals, 20, "light");
+export const LibraryGridGlassIcon = wrapPhosphor(SquaresFour, 20, "light");
+export const TasksCheckGlassIcon = wrapPhosphor(CheckSquare, 20, "light");
+export const PlusSquareGlassIcon = wrapPhosphor(PlusSquare, 20, "light");
+export const KeyboardGlassIcon = wrapPhosphor(Keyboard, 16, "light");
+export const CaretRightGlassIcon = wrapPhosphor(CaretRight, 13, "light");
+export const CheckCircleGlassIcon = wrapPhosphor(CheckCircle, 17, "light");
+export const CalendarGlassIcon = wrapPhosphor(CalendarBlank, 16, "light");

@@ -24,6 +24,7 @@ import {
 export interface SchedulesPageProps {
   schedules: Schedule[];
   activeThreadId: string | null;
+  externalFilter?: "all" | "active" | "paused" | "templates";
   onCreate: (input: {
     threadId?: string | null;
     name: string;
@@ -71,12 +72,20 @@ const SCHEDULE_TEMPLATES = [
 export function SchedulesPage({
   schedules,
   activeThreadId,
+  externalFilter,
   onCreate,
   onToggle,
   onRunNow,
   onDelete,
 }: SchedulesPageProps): React.ReactElement {
-  const [tab, setTab] = React.useState<"yours" | "templates">("yours");
+  const [internalTab, setInternalTab] = React.useState<"yours" | "templates">("yours");
+  const tab =
+    externalFilter === "templates"
+      ? "templates"
+      : externalFilter
+        ? "yours"
+        : internalTab;
+  const setTab = setInternalTab;
   const [query, setQuery] = React.useState("");
   const [createOpen, setCreateOpen] = React.useState(false);
   const [name, setName] = React.useState("");
@@ -86,14 +95,17 @@ export function SchedulesPage({
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return schedules;
-    return schedules.filter(
-      (s) =>
+    return schedules.filter((s) => {
+      if (externalFilter === "active" && !s.enabled) return false;
+      if (externalFilter === "paused" && s.enabled) return false;
+      if (!q) return true;
+      return (
         s.name.toLowerCase().includes(q) ||
         s.goal.toLowerCase().includes(q) ||
-        (s.cronExpression ?? "").toLowerCase().includes(q),
-    );
-  }, [schedules, query]);
+        (s.cronExpression ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [schedules, query, externalFilter]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,107 +145,193 @@ export function SchedulesPage({
       <div className="karli-fullpage-scroll">
         <div className="karli-fullpage-inner">
           <div className="karli-fullpage-header">
-            <h1 className="karli-fullpage-title">Scheduled tasks</h1>
-          </div>
+            <h1 className="karli-fullpage-title">
+              {externalFilter === "templates"
+                ? "Task templates"
+                : externalFilter === "active"
+                  ? "Active tasks"
+                  : externalFilter === "paused"
+                    ? "Paused tasks"
+                    : "Scheduled tasks"}
+            </h1>
 
-          <div className="karli-fullpage-subbar">
-            <div className="karli-underline-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "yours"}
-                className="karli-underline-tab"
-                data-active={tab === "yours" ? "true" : "false"}
-                onClick={() => setTab("yours")}
-              >
-                Yours
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "templates"}
-                className="karli-underline-tab"
-                data-active={tab === "templates" ? "true" : "false"}
-                onClick={() => setTab("templates")}
-              >
-                Templates
-              </button>
-            </div>
+            {externalFilter !== undefined ? (
+              <div className="karli-fullpage-tools">
+                <div className="karli-inline-search">
+                  <SearchGlassIcon size={14} />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search tasks…"
+                    aria-label="Search scheduled tasks"
+                  />
+                </div>
 
-            <div className="karli-fullpage-tools">
-              <div className="karli-inline-search">
-                <SearchGlassIcon size={14} />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search tasks…"
-                  aria-label="Search scheduled tasks"
-                />
-              </div>
-
-              <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogTrigger className="karli-glass-primary-btn karli-glass-pill">
-                  <PlusGlassIcon size={14} />
-                  <span>New task</span>
-                </DialogTrigger>
-                <DialogBackdrop className="karli-dialog-backdrop" />
-                <DialogContent className="karli-dialog-content">
-                  <div className="karli-dialog-header">
-                    <div>
-                      <DialogTitle className="karli-dialog-title">
-                        New Scheduled Task
-                      </DialogTitle>
-                      <DialogDescription className="karli-dialog-desc">
-                        Schedule a recurring cron routine that wakes Karli up automatically.
-                      </DialogDescription>
+                <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                  <DialogTrigger className="karli-glass-primary-btn karli-glass-pill">
+                    <PlusGlassIcon size={14} />
+                    <span>New task</span>
+                  </DialogTrigger>
+                  <DialogBackdrop className="karli-dialog-backdrop" />
+                  <DialogContent className="karli-dialog-content">
+                    <div className="karli-dialog-header">
+                      <div>
+                        <DialogTitle className="karli-dialog-title">
+                          New Scheduled Task
+                        </DialogTitle>
+                        <DialogDescription className="karli-dialog-desc">
+                          Schedule a recurring cron routine that wakes Karli up automatically.
+                        </DialogDescription>
+                      </div>
+                      <DialogClose aria-label="Close" className="karli-glass-icon-btn">
+                        <CloseGlassIcon size={16} />
+                      </DialogClose>
                     </div>
-                    <DialogClose aria-label="Close" className="karli-glass-icon-btn">
-                      <CloseGlassIcon size={16} />
-                    </DialogClose>
-                  </div>
 
-                  <form className="karli-schedule-form" onSubmit={handleSubmit}>
-                    <div className="karli-schedule-form-row">
+                    <form className="karli-schedule-form" onSubmit={handleSubmit}>
+                      <div className="karli-schedule-form-row">
+                        <Input
+                          aria-label="Schedule name"
+                          placeholder="Morning brief"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="karli-input"
+                          required
+                        />
+                        <Input
+                          aria-label="Cron expression"
+                          placeholder="30 8 * * 1-5"
+                          value={cron}
+                          onChange={(e) => setCron(e.target.value)}
+                          className="karli-input karli-input-mono"
+                          required
+                        />
+                      </div>
                       <Input
-                        aria-label="Schedule name"
-                        placeholder="Morning brief"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        aria-label="Schedule goal"
+                        placeholder="What should Karli check or send?"
+                        value={goal}
+                        onChange={(e) => setGoal(e.target.value)}
                         className="karli-input"
                         required
                       />
+                      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+                        <Button
+                          type="submit"
+                          disabled={submitting || !name.trim() || !goal.trim()}
+                          className="karli-glass-primary-btn karli-glass-pill"
+                        >
+                          {submitting ? "Creating…" : "Create Task"}
+                        </Button>
+                      </div>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              </div>
+            ) : null}
+          </div>
+
+          {externalFilter === undefined ? (
+            <div className="karli-fullpage-subbar">
+              <div className="karli-underline-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "yours"}
+                  className="karli-underline-tab"
+                  data-active={tab === "yours" ? "true" : "false"}
+                  onClick={() => setTab("yours")}
+                >
+                  Yours
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "templates"}
+                  className="karli-underline-tab"
+                  data-active={tab === "templates" ? "true" : "false"}
+                  onClick={() => setTab("templates")}
+                >
+                  Templates
+                </button>
+              </div>
+
+              <div className="karli-fullpage-tools">
+                <div className="karli-inline-search">
+                  <SearchGlassIcon size={14} />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search tasks…"
+                    aria-label="Search scheduled tasks"
+                  />
+                </div>
+
+                <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                  <DialogTrigger className="karli-glass-primary-btn karli-glass-pill">
+                    <PlusGlassIcon size={14} />
+                    <span>New task</span>
+                  </DialogTrigger>
+                  <DialogBackdrop className="karli-dialog-backdrop" />
+                  <DialogContent className="karli-dialog-content">
+                    <div className="karli-dialog-header">
+                      <div>
+                        <DialogTitle className="karli-dialog-title">
+                          New Scheduled Task
+                        </DialogTitle>
+                        <DialogDescription className="karli-dialog-desc">
+                          Schedule a recurring cron routine that wakes Karli up automatically.
+                        </DialogDescription>
+                      </div>
+                      <DialogClose aria-label="Close" className="karli-glass-icon-btn">
+                        <CloseGlassIcon size={16} />
+                      </DialogClose>
+                    </div>
+
+                    <form className="karli-schedule-form" onSubmit={handleSubmit}>
+                      <div className="karli-schedule-form-row">
+                        <Input
+                          aria-label="Schedule name"
+                          placeholder="Morning brief"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          className="karli-input"
+                          required
+                        />
+                        <Input
+                          aria-label="Cron expression"
+                          placeholder="30 8 * * 1-5"
+                          value={cron}
+                          onChange={(e) => setCron(e.target.value)}
+                          className="karli-input karli-input-mono"
+                          required
+                        />
+                      </div>
                       <Input
-                        aria-label="Cron expression"
-                        placeholder="30 8 * * 1-5"
-                        value={cron}
-                        onChange={(e) => setCron(e.target.value)}
-                        className="karli-input karli-input-mono"
+                        aria-label="Schedule goal"
+                        placeholder="What should Karli check or send?"
+                        value={goal}
+                        onChange={(e) => setGoal(e.target.value)}
+                        className="karli-input"
                         required
                       />
-                    </div>
-                    <Input
-                      aria-label="Schedule goal"
-                      placeholder="What should Karli check or send?"
-                      value={goal}
-                      onChange={(e) => setGoal(e.target.value)}
-                      className="karli-input"
-                      required
-                    />
-                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
-                      <Button
-                        type="submit"
-                        disabled={submitting || !name.trim() || !goal.trim()}
-                        className="karli-glass-primary-btn karli-glass-pill"
-                      >
-                        {submitting ? "Creating…" : "Create Task"}
-                      </Button>
-                    </div>
-                  </form>
-                </DialogContent>
-              </Dialog>
+                      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+                        <Button
+                          type="submit"
+                          disabled={submitting || !name.trim() || !goal.trim()}
+                          className="karli-glass-primary-btn karli-glass-pill"
+                        >
+                          {submitting ? "Creating…" : "Create Task"}
+                        </Button>
+                      </div>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              </div>
             </div>
-          </div>
+          ) : null}
 
           {tab === "yours" ? (
             filtered.length === 0 ? (

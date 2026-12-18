@@ -5,6 +5,7 @@ export type SurfaceTheme = "obsidian" | "midnight" | "warm";
 export type AccentColor =
   | "emerald"
   | "blue"
+  | "cocoa"
   | "violet"
   | "rose"
   | "amber"
