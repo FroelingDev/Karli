@@ -1,5 +1,7 @@
 import * as React from "react";
 import type {
+  ApprovalDecision,
+  ApprovalRequest,
   Artifact,
   Avatar,
   AvatarState,
@@ -18,6 +20,7 @@ import type {
   KarliMemoryFileInfo,
   KarliSkillInfo,
 } from "../hooks/useDaemonConnection.js";
+import { ApprovalsInspectorSection } from "./ApprovalsInspectorSection.js";
 import { KarliAvatar } from "./KarliAvatar.js";
 import { DEFAULT_KARLI_AVATAR } from "./defaultAvatar.js";
 import {
@@ -57,6 +60,7 @@ export interface KarliInspectorPanelProps {
   schedules: Schedule[];
   artifacts: Artifact[];
   skills: KarliSkillInfo[];
+  approvals?: ApprovalRequest[];
   memoryFiles: KarliMemoryFileInfo[];
   recentEvents?: KarliEvent[];
   activeThread?: Thread;
@@ -67,6 +71,11 @@ export interface KarliInspectorPanelProps {
   characterName?: string;
   onPetAvatar?: () => void;
   onToggleSchedule: (scheduleId: string, enabled: boolean) => Promise<void>;
+  onResolveApproval?: (
+    approvalId: string,
+    decision: ApprovalDecision,
+  ) => void | Promise<void>;
+  onSelectThread?: (threadId: string) => void;
   onOpenArtifact: (artifact: Artifact) => void;
   onOpenComputerModal: () => void;
   onOpenSchedulesPage: () => void;
@@ -253,6 +262,7 @@ export function KarliInspectorPanel({
   schedules,
   artifacts,
   skills,
+  approvals = [],
   memoryFiles,
   recentEvents = [],
   activeThread,
@@ -263,6 +273,8 @@ export function KarliInspectorPanel({
   characterName = "Karli",
   onPetAvatar,
   onToggleSchedule,
+  onResolveApproval,
+  onSelectThread,
   onOpenArtifact,
   onOpenComputerModal,
   onOpenSchedulesPage,
@@ -278,6 +290,13 @@ export function KarliInspectorPanel({
   onClose,
 }: KarliInspectorPanelProps): React.ReactElement {
   const [tab, setTab] = React.useState<InspectorTab>("activity");
+  const [guardrailsSubtab, setGuardrailsSubtab] = React.useState<"approvals" | "skills">(
+    "approvals",
+  );
+  const pendingApprovalCount = React.useMemo(
+    () => approvals.filter((a) => a.status === "pending").length,
+    [approvals],
+  );
   const [tasksExpanded, setTasksExpanded] = React.useState(true);
   const [collapsedDays, setCollapsedDays] = React.useState<Record<string, boolean>>({});
   const activityGroups = React.useMemo(
@@ -390,7 +409,15 @@ export function KarliInspectorPanel({
 
   const inspectorTabs = [
     { id: "activity" as const, label: "Activity & Computer", icon: <ListBulletsGlassIcon size={16} /> },
-    { id: "skills" as const, label: "Skills & Guardrails", icon: <ShieldCheckGlassIcon size={16} /> },
+    {
+      id: "skills" as const,
+      label:
+        pendingApprovalCount > 0
+          ? `Approvals (${pendingApprovalCount}) & Skills`
+          : "Approvals & Skills",
+      icon: <ShieldCheckGlassIcon size={16} />,
+      badge: pendingApprovalCount,
+    },
     { id: "memory" as const, label: "Identity, Soul & Memory", icon: <FingerprintGlassIcon size={17} /> },
     { id: "library" as const, label: "Library Assets", icon: <ArtifactGlassIcon size={16} /> },
   ];
@@ -490,6 +517,9 @@ export function KarliInspectorPanel({
                 }}
               >
                 {item.icon}
+                {"badge" in item && item.badge && item.badge > 0 ? (
+                  <span className="karli-inspector-tab-dot" aria-hidden="true" />
+                ) : null}
               </button>
             );
           })}
@@ -1002,75 +1032,117 @@ export function KarliInspectorPanel({
             </form>
           ) : (
             <div className="karli-inspector-section">
-              <div className="karli-inspector-section-head">
-                <span>Learned Skills ({skills.length})</span>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button
-                    type="button"
-                    className="karli-inspector-link-btn"
-                    onClick={() =>
-                      setEditingSkill({
-                        isNew: true,
-                        slug: "",
-                        name: "",
-                        description: "",
-                        instructions: "# Playbook\n\n1. ",
-                        editable: true,
-                      })
-                    }
-                  >
-                    <PlusGlassIcon size={12} />
-                    <span>New</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="karli-inspector-link-btn"
-                    onClick={onAskCreateSkill}
-                  >
-                    <span>Ask Karli</span>
-                  </button>
-                </div>
+              <div
+                className="karli-memory-pill-bar"
+                role="tablist"
+                aria-label="Approvals and Skills"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={guardrailsSubtab === "approvals"}
+                  className="karli-memory-pill"
+                  data-active={guardrailsSubtab === "approvals" ? "true" : "false"}
+                  onClick={() => setGuardrailsSubtab("approvals")}
+                >
+                  {pendingApprovalCount > 0
+                    ? `Approvals (${pendingApprovalCount})`
+                    : "Approvals"}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={guardrailsSubtab === "skills"}
+                  className="karli-memory-pill"
+                  data-active={guardrailsSubtab === "skills" ? "true" : "false"}
+                  onClick={() => setGuardrailsSubtab("skills")}
+                >
+                  Skills ({skills.length})
+                </button>
               </div>
 
-              {skills.length === 0 ? (
-                <div className="karli-inspector-empty-center">
-                  <ShieldCheckGlassIcon size={26} />
-                  <strong>No skills yet</strong>
-                  <span>
-                    Teach Karli a workflow in chat or create a reusable playbook here.
-                  </span>
-                </div>
+              {guardrailsSubtab === "approvals" ? (
+                <ApprovalsInspectorSection
+                  approvals={approvals}
+                  onResolve={(id, decision) => {
+                    if (onResolveApproval) return onResolveApproval(id, decision);
+                    return undefined;
+                  }}
+                  onSelectThread={onSelectThread}
+                />
               ) : (
-                <div className="karli-inspector-stack">
-                  {skills.map((skill) => (
-                    <button
-                      key={skill.id}
-                      type="button"
-                      className="karli-inspector-card karli-inspector-card-btn"
-                      onClick={() =>
-                        setEditingSkill({
-                          isNew: false,
-                          slug: skill.slug ?? skill.id,
-                          name: skill.name,
-                          description: skill.description,
-                          instructions: skill.instructions ?? "",
-                          editable: Boolean(skill.editable),
-                          version: skill.version,
-                        })
-                      }
-                    >
-                      <ChangelogGlassIcon size={15} />
-                      <div className="karli-inspector-card-copy">
-                        <strong>
-                          {skill.name}
-                          {skill.version ? ` · v${skill.version}` : ""}
-                        </strong>
-                        <span>{skill.description}</span>
-                        <span className="karli-skill-source-badge">{skill.source}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <div className="karli-inspector-section-head">
+                    <span>Learned Skills ({skills.length})</span>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <button
+                        type="button"
+                        className="karli-inspector-link-btn"
+                        onClick={() =>
+                          setEditingSkill({
+                            isNew: true,
+                            slug: "",
+                            name: "",
+                            description: "",
+                            instructions: "# Playbook\n\n1. ",
+                            editable: true,
+                          })
+                        }
+                      >
+                        <PlusGlassIcon size={12} />
+                        <span>New</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="karli-inspector-link-btn"
+                        onClick={onAskCreateSkill}
+                      >
+                        <span>Ask Karli</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {skills.length === 0 ? (
+                    <div className="karli-inspector-empty-center">
+                      <ShieldCheckGlassIcon size={26} />
+                      <strong>No skills yet</strong>
+                      <span>
+                        Teach Karli a workflow in chat or create a reusable playbook here.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="karli-inspector-stack">
+                      {skills.map((skill) => (
+                        <button
+                          key={skill.id}
+                          type="button"
+                          className="karli-inspector-card karli-inspector-card-btn"
+                          onClick={() =>
+                            setEditingSkill({
+                              isNew: false,
+                              slug: skill.slug ?? skill.id,
+                              name: skill.name,
+                              description: skill.description,
+                              instructions: skill.instructions ?? "",
+                              editable: Boolean(skill.editable),
+                              version: skill.version,
+                            })
+                          }
+                        >
+                          <ChangelogGlassIcon size={15} />
+                          <div className="karli-inspector-card-copy">
+                            <strong>
+                              {skill.name}
+                              {skill.version ? ` · v${skill.version}` : ""}
+                            </strong>
+                            <span>{skill.description}</span>
+                            <span className="karli-skill-source-badge">{skill.source}</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )

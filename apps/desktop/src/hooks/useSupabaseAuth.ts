@@ -49,8 +49,24 @@ export function deriveUserProfile(user: KarliSupabaseUser | null): {
 }
 
 function resolveInitialConfig(): { url: string; anonKey: string } {
-  const envUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? "";
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? "";
+  const runtimeCfg =
+    typeof window !== "undefined"
+      ? (window as Window & {
+          __KARLI_RUNTIME_CONFIG__?: {
+            supabaseUrl?: string | null;
+            supabaseAnonKey?: string | null;
+          };
+        }).__KARLI_RUNTIME_CONFIG__
+      : undefined;
+
+  const envUrl =
+    import.meta.env.VITE_SUPABASE_URL?.trim() ||
+    runtimeCfg?.supabaseUrl?.trim() ||
+    "";
+  const envKey =
+    import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ||
+    runtimeCfg?.supabaseAnonKey?.trim() ||
+    "";
 
   try {
     const storedUrl = localStorage.getItem(STORAGE_URL_KEY)?.trim() ?? "";

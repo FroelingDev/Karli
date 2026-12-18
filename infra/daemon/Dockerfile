@@ -32,6 +32,6 @@ VOLUME ["/data"]
 EXPOSE 4821
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:4821/health || exit 1
+  CMD sh -c 'curl -fsS "http://127.0.0.1:${KARLI_PORT:-${PORT:-4821}}/health" || exit 1'
 
 CMD ["node", "apps/daemon/dist/index.js"]

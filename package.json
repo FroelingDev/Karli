@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "daemon": "pnpm --filter @karli/daemon start",
+    "cloud": "pnpm --filter @karli/cloud start",
     "desktop": "pnpm --filter @karli/desktop start:electron",
     "mobile": "pnpm --filter @karli/mobile start",
     "typecheck": "turbo run typecheck",

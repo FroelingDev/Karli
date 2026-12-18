@@ -29,10 +29,18 @@ import { Input } from "@ui-sdk/react/input";
 import { AccountModal } from "./components/AccountModal.js";
 import { ArtifactFullPageView } from "./components/ArtifactFullPageView.js";
 import { ArtifactsPage, renderCategoryIcon } from "./components/ArtifactsPage.js";
-import { AuthLoadingScreen, AuthScreen } from "./components/AuthScreen.js";
+import {
+  AuthLoadingScreen,
+  AuthScreen,
+  CloudProvisioningScreen,
+} from "./components/AuthScreen.js";
 import { ChannelsDialog } from "./components/ChannelsDialog.js";
+import { ChatDropOverlay } from "./components/ChatDropOverlay.js";
+import { ComposerActionButton } from "./components/ComposerActionButton.js";
 import { ComputerModal } from "./components/ComputerModal.js";
 import { BUILT_IN_PLUGIN_SLUGS, ConnectAppsModal } from "./components/ConnectAppsModal.js";
+import { InlineApprovalCard } from "./components/InlineApprovalCard.js";
+import { InlineMediaAttachments } from "./components/InlineMediaAttachments.js";
 import { InlineSignInCard } from "./components/InlineSignInCard.js";
 import {
   ArchiveGlassIcon,
@@ -54,7 +62,6 @@ import {
   QuoteBubbleGlassIcon,
   RenameGlassIcon,
   SearchGlassIcon,
-  SendGlassIcon,
   SidebarToggleGlassIcon,
   SwatchesGlassIcon,
   TasksCheckGlassIcon,
@@ -88,11 +95,21 @@ import {
 } from "./components/SettingsModal.js";
 import { ShareFlowDialog } from "./components/ShareFlowDialog.js";
 import {
+  VoiceDictationButton,
+  VoiceInterimPill,
+} from "./components/VoiceDictationButton.js";
+import {
   useAppearanceSettings,
   type AppearanceSettings,
 } from "./hooks/useAppearanceSettings.js";
-import { useDaemonConnection } from "./hooks/useDaemonConnection.js";
+import { useChatFileDrop } from "./hooks/useChatFileDrop.js";
+import { useCloudInstance } from "./hooks/useCloudInstance.js";
+import {
+  saveDaemonEndpointConfig,
+  useDaemonConnection,
+} from "./hooks/useDaemonConnection.js";
 import { useDesktopNotifications } from "./hooks/useDesktopNotifications.js";
+import { useVoiceDictation } from "./hooks/useVoiceDictation.js";
 import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
@@ -223,21 +240,81 @@ function getEventSender(ev: KarliEvent): "user" | "karli" | "other" {
   return "other";
 }
 
+const WORKSPACE_BYPASS_MODE_KEY = "karli_workspace_bypass_mode_v1";
+
+type WorkspaceBypassMode = "local" | "self-hosted" | null;
+
+function loadWorkspaceBypassMode(): WorkspaceBypassMode {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_BYPASS_MODE_KEY);
+    return raw === "local" || raw === "self-hosted" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWorkspaceBypassMode(mode: WorkspaceBypassMode): void {
+  try {
+    if (mode) {
+      localStorage.setItem(WORKSPACE_BYPASS_MODE_KEY, mode);
+    } else {
+      localStorage.removeItem(WORKSPACE_BYPASS_MODE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function App(): React.ReactElement {
   const { appearance, updateAppearance, resetAppearance } = useAppearanceSettings();
   const auth = useSupabaseAuth();
+  const [bypassMode, setBypassMode] = React.useState<WorkspaceBypassMode>(() =>
+    loadWorkspaceBypassMode(),
+  );
 
-  if (auth.loading) {
+  const handleContinueLocal = React.useCallback(() => {
+    saveDaemonEndpointConfig({ mode: "local", remoteUrl: "", authToken: "" });
+    saveWorkspaceBypassMode("local");
+    setBypassMode("local");
+  }, []);
+
+  const handleConnectSelfHosted = React.useCallback(
+    (input: { url: string; authToken: string }) => {
+      saveDaemonEndpointConfig({
+        mode: "remote",
+        remoteUrl: input.url,
+        authToken: input.authToken,
+      });
+      saveWorkspaceBypassMode("self-hosted");
+      setBypassMode("self-hosted");
+    },
+    [],
+  );
+
+  const handleExitBypassMode = React.useCallback(() => {
+    saveWorkspaceBypassMode(null);
+    setBypassMode(null);
+  }, []);
+
+  if (auth.loading && !bypassMode) {
     return <AuthLoadingScreen />;
   }
 
-  if (!auth.session) {
-    return <AuthScreen auth={auth} />;
+  if (!auth.session && !bypassMode) {
+    return (
+      <AuthScreen
+        auth={auth}
+        onContinueLocal={handleContinueLocal}
+        onConnectSelfHosted={handleConnectSelfHosted}
+      />
+    );
   }
 
   return (
     <KarliWorkspace
       auth={auth}
+      bypassMode={bypassMode}
+      onExitBypassMode={handleExitBypassMode}
       appearance={appearance}
       updateAppearance={updateAppearance}
       resetAppearance={resetAppearance}
@@ -247,6 +324,8 @@ export function App(): React.ReactElement {
 
 interface KarliWorkspaceProps {
   auth: SupabaseAuthState;
+  bypassMode: WorkspaceBypassMode;
+  onExitBypassMode: () => void;
   appearance: AppearanceSettings;
   updateAppearance: (patch: Partial<AppearanceSettings>) => void;
   resetAppearance: () => void;
@@ -254,10 +333,13 @@ interface KarliWorkspaceProps {
 
 function KarliWorkspace({
   auth,
+  bypassMode,
+  onExitBypassMode,
   appearance,
   updateAppearance,
   resetAppearance,
 }: KarliWorkspaceProps): React.ReactElement {
+  const [skipCloudForSession, setSkipCloudForSession] = React.useState(false);
   const [activePage, setActivePage] = React.useState<ActivePage>("chat");
   const [activeModal, setActiveModal] = React.useState<ActiveModal>("none");
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
@@ -358,6 +440,8 @@ function KarliWorkspace({
     secretStorageBackend,
     pendingSecretRequest,
     pendingSignInRequest,
+    approvals,
+    resolveApproval,
     activeThreadId,
     setActiveThreadId,
     createThread,
@@ -415,6 +499,7 @@ function KarliWorkspace({
     compactThread,
     connectChannel,
     disconnectChannel,
+    cancelRun,
   } = useDaemonConnection({
     onNavigatePage: (page) => {
       if (page === "settings") {
@@ -453,6 +538,24 @@ function KarliWorkspace({
         setActiveModal("none");
       } else {
         setOpenArtifactId(null);
+      }
+    },
+  });
+
+  const cloud = useCloudInstance({
+    enabled: Boolean(auth.session?.access_token) && !bypassMode && !skipCloudForSession,
+    accessToken: auth.session?.access_token ?? null,
+    onInstanceReady: (inst) => {
+      if (
+        daemonEndpointConfig.mode !== "remote" ||
+        daemonEndpointConfig.remoteUrl !== inst.daemonUrl ||
+        daemonEndpointConfig.authToken !== inst.daemonToken
+      ) {
+        updateDaemonEndpointConfig({
+          mode: "remote",
+          remoteUrl: inst.daemonUrl,
+          authToken: inst.daemonToken,
+        });
       }
     },
   });
@@ -1015,27 +1118,118 @@ function KarliWorkspace({
   const isConnected = snapshot.connectionState === "connected";
   const isMultilineDraft = draft.includes("\n") || draft.length > 72;
   const isKarliWorking = activeActivity.state === "running";
+  const [isStopping, setIsStopping] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isKarliWorking) {
+      setIsStopping(false);
+    }
+  }, [isKarliWorking, activeThreadId]);
+
+  const handleStopRun = React.useCallback(() => {
+    if (!activeThreadId || !isKarliWorking || isStopping) return;
+    setIsStopping(true);
+    cancelRun(activeThreadId);
+  }, [activeThreadId, isKarliWorking, isStopping, cancelRun]);
+
+  // Escape stops an active Karli run when no modal or menu is open
+  React.useEffect(() => {
+    if (!isKarliWorking) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        activeModal === "none" &&
+        !computerModalOpen &&
+        !searchOpen &&
+        !channelsOpen &&
+        !shortcutsOpen &&
+        !chatContextMenu &&
+        !sideChatOptionsOpen &&
+        !renamingThreadId
+      ) {
+        e.preventDefault();
+        handleStopRun();
+      }
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [
+    isKarliWorking,
+    activeModal,
+    computerModalOpen,
+    searchOpen,
+    channelsOpen,
+    shortcutsOpen,
+    chatContextMenu,
+    sideChatOptionsOpen,
+    renamingThreadId,
+    handleStopRun,
+  ]);
+
+  const uploadFilesList = React.useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      setUploadError(null);
+      setUploadingFiles(true);
+      try {
+        const uploaded: AttachmentRef[] = [];
+        for (const file of files) {
+          const ref = await uploadAttachment(file);
+          uploaded.push(ref);
+        }
+        setPendingAttachments((prev) => [...prev, ...uploaded]);
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : "Failed to attach file");
+      } finally {
+        setUploadingFiles(false);
+      }
+    },
+    [uploadAttachment],
+  );
 
   const handleAttachFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (files.length === 0) return;
-
-    setUploadError(null);
-    setUploadingFiles(true);
-    try {
-      const uploaded: AttachmentRef[] = [];
-      for (const file of files) {
-        const ref = await uploadAttachment(file);
-        uploaded.push(ref);
-      }
-      setPendingAttachments((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Failed to attach file");
-    } finally {
-      setUploadingFiles(false);
-    }
+    await uploadFilesList(files);
   };
+
+  const {
+    isDraggingFiles,
+    dropHandlers: chatDropHandlers,
+    handlePaste: handleChatPaste,
+  } = useChatFileDrop({
+    disabled: uploadingFiles || !isConnected || !activeThreadId,
+    onFiles: (files) => {
+      uploadFilesList(files).catch(() => undefined);
+    },
+  });
+
+  const voice = useVoiceDictation({
+    onTranscript: (text) => {
+      const clean = text.trim();
+      if (!clean) return;
+      setDraft((prev) => (prev.trim() ? `${prev.trimEnd()} ${clean}` : clean));
+      setTimeout(() => composerInputRef.current?.focus(), 10);
+    },
+  });
+
+  const pendingThreadApprovals = React.useMemo(
+    () =>
+      approvals.filter(
+        (item) =>
+          item.status === "pending" &&
+          (!activeThreadId || item.threadId === activeThreadId),
+      ),
+    [approvals, activeThreadId],
+  );
+
+  const canSendMessage =
+    (Boolean(draft.trim()) ||
+      pendingAttachments.length > 0 ||
+      chatReferences.length > 0) &&
+    isConnected &&
+    Boolean(activeThreadId) &&
+    !uploadingFiles;
 
   const handleSend = React.useCallback(() => {
     const trimmed = draft.trim();
@@ -1388,7 +1582,9 @@ function KarliWorkspace({
       ref={chatStageRef}
       className="karli-chat-column karli-chat-stage"
       onMouseUp={handleChatStreamMouseUp}
+      {...chatDropHandlers}
     >
+      <ChatDropOverlay visible={isDraggingFiles} />
       {/* Floating overlay header — NO solid top bar, NO terminal icon */}
       <div className="karli-floating-header">
         <div className="karli-floating-left-controls">
@@ -1803,14 +1999,11 @@ function KarliWorkspace({
                         data-pos={groupPos}
                       >
                         {attachments.length > 0 ? (
-                          <div className="karli-bubble-attachments">
-                            {attachments.map((att) => (
-                              <span key={att.id} className="karli-bubble-attachment-pill">
-                                <FileAttachGlassIcon size={13} />
-                                <span>{att.name}</span>
-                              </span>
-                            ))}
-                          </div>
+                          <InlineMediaAttachments
+                            attachments={attachments}
+                            daemonUrl={daemonUrl}
+                            variant="user"
+                          />
                         ) : null}
                         <div>{parsed.body}</div>
                       </div>
@@ -1950,6 +2143,12 @@ function KarliWorkspace({
               />
             </div>
           ) : null}
+
+          {pendingThreadApprovals.map((req) => (
+            <div key={req.id} className="karli-imessage-row karli-imessage-row-karli">
+              <InlineApprovalCard request={req} onResolve={resolveApproval} />
+            </div>
+          ))}
         </div>
       </KarliMessageStream>
 
@@ -1969,6 +2168,13 @@ function KarliWorkspace({
       ) : null}
 
       <div className="karli-composer-wrap">
+        <VoiceInterimPill
+          listening={voice.listening}
+          interimText={voice.interimText}
+          error={voice.error}
+          onStop={voice.stop}
+        />
+
         {pendingAttachments.length > 0 || uploadError ? (
           <div className="karli-pending-attachments">
             {pendingAttachments.map((att) => (
@@ -2006,6 +2212,11 @@ function KarliWorkspace({
             isMultilineDraft || chatReferences.length > 0 ? "true" : "false"
           }
           data-has-refs={chatReferences.length > 0 ? "true" : "false"}
+          onPasteCapture={(e) => {
+            if (handleChatPaste(e)) {
+              e.stopPropagation();
+            }
+          }}
         >
           <input
             ref={fileInputRef}
@@ -2031,7 +2242,13 @@ function KarliWorkspace({
             value={draft}
             references={chatReferences}
             enterToSend={appearance.enterToSend}
-            placeholder={uploadingFiles ? "Attaching file…" : "Message Karli"}
+            placeholder={
+              uploadingFiles
+                ? "Attaching file…"
+                : voice.listening
+                  ? "Listening…"
+                  : "Message Karli"
+            }
             className="karli-composer-input karli-composer-editor-slot"
             onChangeValue={setDraft}
             onRemoveReference={handleRemoveChatReference}
@@ -2039,21 +2256,22 @@ function KarliWorkspace({
             onSubmit={handleSend}
           />
 
-          <Button
-            aria-label="Send message"
-            className="karli-send-btn karli-composer-send-slot"
-            disabled={
-              (!draft.trim() &&
-                pendingAttachments.length === 0 &&
-                chatReferences.length === 0) ||
-              !isConnected ||
-              !activeThreadId ||
-              uploadingFiles
-            }
-            onClick={handleSend}
-          >
-            <SendGlassIcon size={15} />
-          </Button>
+          <div className="karli-composer-right-slot karli-composer-send-slot">
+            <VoiceDictationButton
+              supported={voice.supported}
+              listening={voice.listening}
+              error={voice.error}
+              disabled={!isConnected || !activeThreadId || uploadingFiles}
+              onToggle={voice.toggle}
+            />
+            <ComposerActionButton
+              isWorking={isKarliWorking}
+              canSend={canSendMessage}
+              isStopping={isStopping}
+              onSend={handleSend}
+              onStop={handleStopRun}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -2171,6 +2389,32 @@ function KarliWorkspace({
   };
 
   const panelEffectiveWidth = sidebarCollapsed ? 0 : Math.min(320, Math.max(216, sidebarWidth));
+
+  if (
+    cloud.cloudBaseUrl &&
+    !bypassMode &&
+    !skipCloudForSession &&
+    (cloud.status === "checking" ||
+      cloud.status === "provisioning" ||
+      cloud.status === "error")
+  ) {
+    return (
+      <CloudProvisioningScreen
+        status={cloud.status}
+        daemonUrl={cloud.instance?.daemonUrl}
+        error={cloud.error}
+        onRetry={cloud.retry}
+        onUseLocal={() => {
+          setSkipCloudForSession(true);
+          updateDaemonEndpointConfig({ mode: "local", remoteUrl: "", authToken: "" });
+        }}
+        onSignOut={() => {
+          onExitBypassMode();
+          auth.signOut().catch(() => undefined);
+        }}
+      />
+    );
+  }
 
   return (
     <div
@@ -2372,6 +2616,7 @@ function KarliWorkspace({
             onOpenIosApp={() => setChannelsOpen(true)}
             onSignOut={() => {
               lastTunnelTokenRef.current = null;
+              onExitBypassMode();
               disconnectChannel()
                 .catch(() => undefined)
                 .finally(() => {
@@ -2995,6 +3240,7 @@ function KarliWorkspace({
                 schedules={schedules}
                 artifacts={allArtifacts}
                 skills={skills}
+                approvals={approvals}
                 memoryFiles={memoryFiles}
                 recentEvents={rawEvents}
                 activeThread={activeThread}
@@ -3005,6 +3251,13 @@ function KarliWorkspace({
                 characterName={characterName}
                 onPetAvatar={() => triggerCelebrate(2400)}
                 onToggleSchedule={toggleSchedule}
+                onResolveApproval={resolveApproval}
+                onSelectThread={(threadId) => {
+                  setActivePage("chat");
+                  setActiveModal("none");
+                  setOpenArtifactId(null);
+                  setActiveThreadId(threadId);
+                }}
                 onOpenArtifact={(art) => handleOpenArtifactFullScreen(art, "split")}
                 onOpenComputerModal={() => setComputerModalOpen(true)}
                 onOpenSchedulesPage={() => {

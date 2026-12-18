@@ -131,6 +131,54 @@ export const ComputerSignInRequestSchema = z.object({
 });
 export type ComputerSignInRequest = z.infer<typeof ComputerSignInRequestSchema>;
 
+// ---------------------------------------------------------------------------
+// Sentinel Approvals Gate
+// ---------------------------------------------------------------------------
+
+export const ApprovalRiskLevelSchema = z.enum(["low", "medium", "high"]);
+export type ApprovalRiskLevel = z.infer<typeof ApprovalRiskLevelSchema>;
+
+export const ApprovalStatusSchema = z.enum([
+  "pending",
+  "approved",
+  "approved_for_thread",
+  "denied",
+  "timed_out",
+]);
+export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
+
+export const ApprovalDecisionSchema = z.enum([
+  "approve",
+  "approve_for_thread",
+  "deny",
+]);
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+
+export const ApprovalCategorySchema = z.enum([
+  "communication",
+  "purchase",
+  "destructive",
+  "external",
+  "system",
+]);
+export type ApprovalCategory = z.infer<typeof ApprovalCategorySchema>;
+
+export const ApprovalRequestSchema = z.object({
+  id: z.string().min(1),
+  threadId: z.string().min(1),
+  action: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string(),
+  target: z.string().optional(),
+  risk: ApprovalRiskLevelSchema,
+  category: ApprovalCategorySchema.default("external"),
+  details: z.record(z.string(), z.string()).optional(),
+  status: ApprovalStatusSchema,
+  createdAt: z.string(),
+  resolvedAt: z.string().optional(),
+});
+export type ApprovalRequest = z.infer<typeof ApprovalRequestSchema>;
+
 export const ArtifactKindSchema = z.enum([
   "react-ui-sdk",
   "html",
@@ -534,6 +582,12 @@ export const ChannelCommandSchema = z.discriminatedUnion("type", [
     reason: z.string().optional(),
   }),
   z.object({
+    type: z.literal("resolve_approval"),
+    requestId: z.string().uuid().optional(),
+    approvalId: z.string().min(1),
+    decision: ApprovalDecisionSchema,
+  }),
+  z.object({
     type: z.literal("artifact_act"),
     requestId: z.string().uuid(),
     threadId: z.string().uuid(),
@@ -653,6 +707,7 @@ export const ChannelMessageSchema = z.discriminatedUnion("type", [
     computerStatus: VirtualComputerStatusSchema.optional(),
     secretRequest: PendingSecretRequestSchema.nullable().optional(),
     signInRequest: ComputerSignInRequestSchema.nullable().optional(),
+    approvals: z.array(ApprovalRequestSchema).optional(),
     selectThreadId: z.string().uuid().optional(),
     openPage: z
       .enum(["chat", "settings", "plugins", "artifacts", "schedules", "spaces"])
@@ -687,6 +742,14 @@ export const ChannelMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("avatar_deleted"),
     avatarId: z.string().uuid(),
+  }),
+  z.object({
+    type: z.literal("approval_requested"),
+    request: ApprovalRequestSchema,
+  }),
+  z.object({
+    type: z.literal("approval_resolved"),
+    request: ApprovalRequestSchema,
   }),
   z.object({
     type: z.literal("error"),

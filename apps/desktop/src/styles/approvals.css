@@ -1,0 +1,502 @@
+/* Sentinel Approvals Gate — Muse-inspired flat dark & light mode styles
+ * Follows DESIGN.md: opaque surfaces, crisp 1px hairline borders, flat buttons, zero blur/drop shadows.
+ */
+
+/* ---------------------------------------------------------------------------
+   Inline Chat Approval Card (.karli-approval-card)
+   --------------------------------------------------------------------------- */
+
+.karli-approval-card {
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 18px;
+  background: var(--karli-surface);
+  border: 1px solid var(--karli-border);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.karli-approval-card[data-risk="high"][data-status="pending"] {
+  border-color: color-mix(in srgb, var(--karli-status-danger) 28%, var(--karli-border));
+}
+
+.karli-approval-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 16px;
+}
+
+.karli-approval-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--karli-surface-subtle);
+  color: var(--karli-status-warn);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.karli-approval-card-icon[data-risk="high"] {
+  background: color-mix(in srgb, var(--karli-status-danger) 12%, var(--karli-surface-subtle));
+  color: var(--karli-status-danger);
+}
+
+.karli-approval-card-icon[data-risk="low"] {
+  color: var(--karli-icon-hover);
+}
+
+.karli-approval-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.karli-approval-card-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.karli-approval-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--karli-text);
+}
+
+.karli-approval-card-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.46;
+  color: var(--karli-text-muted);
+}
+
+/* Risk Pill */
+.karli-approval-risk-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--karli-radius-pill);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+  background: color-mix(in srgb, var(--karli-status-warn) 14%, transparent);
+  color: var(--karli-status-warn);
+  white-space: nowrap;
+}
+
+.karli-approval-risk-pill[data-risk="high"] {
+  background: color-mix(in srgb, var(--karli-status-danger) 14%, transparent);
+  color: var(--karli-status-danger);
+}
+
+.karli-approval-risk-pill[data-risk="low"] {
+  background: var(--karli-surface-subtle);
+  color: var(--karli-text-muted);
+}
+
+.karli-approval-risk-pill-compact {
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+
+/* Key/Value Details Table */
+.karli-approval-details {
+  margin: 0 16px 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--karli-surface-subtle);
+  border: 1px solid var(--karli-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.karli-approval-detail-row {
+  display: grid;
+  grid-template-columns: minmax(76px, 112px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+
+.karli-approval-detail-key {
+  color: var(--karli-text-subtle);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karli-approval-detail-val {
+  margin: 0;
+  color: var(--karli-text);
+  word-break: break-word;
+}
+
+.karli-approval-detail-val-mono {
+  font-family: var(--karli-font-mono);
+  font-size: 12px;
+}
+
+/* Card Footer & Flat Actions */
+.karli-approval-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--karli-border);
+  background: var(--karli-surface);
+}
+
+.karli-approval-card-meta {
+  font-size: 11.5px;
+  color: var(--karli-text-subtle);
+}
+
+.karli-approval-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.karli-approval-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 12px;
+  border-radius: var(--karli-radius-pill);
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.karli-approval-btn:focus-visible {
+  outline: 2px solid var(--karli-brand);
+  outline-offset: 2px;
+}
+
+.karli-approval-btn:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+
+.karli-approval-btn-sm {
+  height: 27px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.karli-approval-btn-deny {
+  background: var(--karli-glass-bg);
+  color: var(--karli-text);
+}
+
+.karli-approval-btn-deny:hover:not(:disabled) {
+  background: var(--karli-glass-bg-hover);
+  color: var(--karli-status-danger);
+}
+
+.karli-approval-btn-thread {
+  background: var(--karli-glass-bg);
+  color: var(--karli-text-muted);
+}
+
+.karli-approval-btn-thread:hover:not(:disabled) {
+  background: var(--karli-glass-bg-hover);
+  color: var(--karli-text);
+}
+
+.karli-approval-btn-approve {
+  background: var(--karli-glass-primary-bg);
+  color: var(--karli-glass-primary-fg);
+}
+
+.karli-approval-btn-approve:hover:not(:disabled) {
+  background: var(--karli-brand-strong);
+}
+
+/* Status Badges */
+.karli-approval-resolved-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.karli-approval-resolved-time {
+  font-size: 11.5px;
+  color: var(--karli-text-subtle);
+}
+
+.karli-approval-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--karli-radius-pill);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--karli-surface-subtle);
+  color: var(--karli-text-muted);
+}
+
+.karli-approval-status-badge[data-status="approved"],
+.karli-approval-status-badge[data-status="approved_for_thread"] {
+  background: color-mix(in srgb, var(--karli-status-online) 14%, transparent);
+  color: var(--karli-status-online);
+}
+
+.karli-approval-status-badge[data-status="denied"] {
+  background: color-mix(in srgb, var(--karli-status-danger) 14%, transparent);
+  color: var(--karli-status-danger);
+}
+
+.karli-approval-status-badge[data-status="timed_out"] {
+  background: color-mix(in srgb, var(--karli-status-warn) 14%, transparent);
+  color: var(--karli-status-warn);
+}
+
+/* ---------------------------------------------------------------------------
+   Karli Inspector — Approvals Section (.karli-inspector-approvals)
+   --------------------------------------------------------------------------- */
+
+.karli-inspector-approvals {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.karli-inspector-approvals-empty {
+  min-height: 180px;
+  justify-content: center;
+}
+
+.karli-inspector-approvals-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--karli-icon);
+}
+
+.karli-inspector-approvals-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.karli-inspector-approvals-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--karli-text-muted);
+  padding: 0 2px;
+}
+
+.karli-inspector-approvals-count {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--karli-text-subtle);
+}
+
+.karli-inspector-approvals-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.karli-inspector-approval-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--karli-surface);
+  border: 1px solid var(--karli-border);
+}
+
+.karli-inspector-approval-card[data-risk="high"] {
+  border-color: color-mix(in srgb, var(--karli-status-danger) 28%, var(--karli-border));
+}
+
+.karli-inspector-approval-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.karli-inspector-approval-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--karli-surface-subtle);
+  color: var(--karli-status-warn);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.karli-inspector-approval-icon[data-risk="high"] {
+  background: color-mix(in srgb, var(--karli-status-danger) 12%, var(--karli-surface-subtle));
+  color: var(--karli-status-danger);
+}
+
+.karli-inspector-approval-icon[data-risk="low"] {
+  color: var(--karli-icon-hover);
+}
+
+.karli-inspector-approval-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.karli-inspector-approval-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.karli-inspector-approval-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--karli-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karli-inspector-approval-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--karli-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.karli-inspector-approval-target {
+  font-size: 11.5px;
+  font-family: var(--karli-font-mono);
+  color: var(--karli-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karli-inspector-approval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--karli-border);
+}
+
+/* Compact History List */
+.karli-inspector-approval-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--karli-surface);
+  border: 1px solid var(--karli-border);
+  overflow: hidden;
+}
+
+.karli-inspector-approval-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.karli-inspector-approval-history-row + .karli-inspector-approval-history-row {
+  border-top: 1px solid var(--karli-border);
+}
+
+.karli-inspector-approval-history-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.karli-inspector-approval-history-title,
+.karli-inspector-approval-history-link {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--karli-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karli-inspector-approval-history-link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.karli-inspector-approval-history-link:hover {
+  color: var(--karli-brand);
+}
+
+.karli-inspector-approval-history-sub {
+  font-size: 11.5px;
+  color: var(--karli-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karli-inspector-approval-history-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.karli-inspector-approval-history-time {
+  font-size: 11px;
+  color: var(--karli-text-subtle);
+  white-space: nowrap;
+}

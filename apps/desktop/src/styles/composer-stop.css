@@ -1,0 +1,184 @@
+/* ---------------------------------------------------------------------------
+   Composer Action Slot & Stop Button — Flat Muse Aesthetic (Dark & Light)
+   Source of truth: /DESIGN.md
+   --------------------------------------------------------------------------- */
+
+.karli-composer-actions {
+  grid-area: send;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@keyframes karli-stop-ring-pulse {
+  0%,
+  100% {
+    opacity: 0.28;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes karli-stop-border-pulse {
+  0%,
+  100% {
+    border-color: var(--karli-border);
+  }
+  50% {
+    border-color: var(--karli-border-strong);
+  }
+}
+
+/* Primary Stop disc — replaces Send when Karli is working with no draft */
+.karli-stop-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: #ececec;
+  color: #141414;
+  box-shadow: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
+}
+
+/* Subtle flat 1px outer pulse ring while active (no glow, no blur, no shadow) */
+.karli-stop-btn::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1px solid var(--karli-border-strong);
+  pointer-events: none;
+  animation: karli-stop-ring-pulse 1.8s ease-in-out infinite;
+}
+
+.karli-stop-btn:hover:not(:disabled):not([data-disabled]) {
+  background: #ffffff;
+}
+
+.karli-stop-btn:active:not(:disabled):not([data-disabled]) {
+  background: #dcdcdc;
+}
+
+.karli-stop-btn:focus-visible {
+  outline: 2px solid var(--karli-border-strong);
+  outline-offset: 2px;
+}
+
+.karli-stop-btn:disabled,
+.karli-stop-btn[data-disabled],
+.karli-stop-btn[data-stopping="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.karli-stop-btn:disabled::after,
+.karli-stop-btn[data-disabled]::after,
+.karli-stop-btn[data-stopping="true"]::after {
+  animation: none;
+  opacity: 0;
+}
+
+/* Light mode primary Stop disc (matches .karli-send-btn near-black disc) */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .karli-stop-btn {
+    background: #18181b;
+    color: #fafafa;
+  }
+
+  :root:not([data-theme="dark"])
+    .karli-stop-btn:hover:not(:disabled):not([data-disabled]) {
+    background: #27272a;
+  }
+
+  :root:not([data-theme="dark"])
+    .karli-stop-btn:active:not(:disabled):not([data-disabled]) {
+    background: #3f3f46;
+  }
+}
+
+:root[data-theme="light"] .karli-stop-btn {
+  background: #18181b;
+  color: #fafafa;
+}
+
+:root[data-theme="light"]
+  .karli-stop-btn:hover:not(:disabled):not([data-disabled]) {
+  background: #27272a;
+}
+
+:root[data-theme="light"]
+  .karli-stop-btn:active:not(:disabled):not([data-disabled]) {
+  background: #3f3f46;
+}
+
+/* Secondary Stop disc — shown beside Send when composing a follow-up while working */
+.karli-stop-btn-secondary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--karli-border);
+  background: var(--karli-glass-bg);
+  color: var(--karli-text);
+  box-shadow: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none;
+  animation: karli-stop-border-pulse 1.8s ease-in-out infinite;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.karli-stop-btn-secondary:hover:not(:disabled):not([data-disabled]) {
+  background: var(--karli-glass-bg-hover);
+  border-color: var(--karli-border-strong);
+  color: var(--karli-icon-hover);
+}
+
+.karli-stop-btn-secondary:active:not(:disabled):not([data-disabled]) {
+  background: var(--karli-glass-bg-active);
+  border-color: var(--karli-border-strong);
+}
+
+.karli-stop-btn-secondary:focus-visible {
+  outline: 2px solid var(--karli-border-strong);
+  outline-offset: 2px;
+}
+
+.karli-stop-btn-secondary:disabled,
+.karli-stop-btn-secondary[data-disabled],
+.karli-stop-btn-secondary[data-stopping="true"] {
+  opacity: 0.55;
+  cursor: default;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .karli-stop-btn::after,
+  .karli-stop-btn-secondary {
+    animation: none;
+  }
+}

@@ -1,0 +1,381 @@
+/* Karli — Voice Dictation & Inline Media Attachments (Muse Flat Style)
+ * Follows /DESIGN.md: opaque surfaces, crisp 1px hairlines, zero blur haze or 3D lips.
+ */
+
+/* ---------------------------------------------------------------------------
+   Composer Voice Dictation Button (32x32 flat circular icon control)
+   --------------------------------------------------------------------------- */
+
+.karli-voice-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--karli-icon);
+  box-shadow: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.karli-voice-btn:hover:not(:disabled) {
+  background: var(--karli-chrome-hover);
+  color: var(--karli-icon-hover);
+}
+
+.karli-voice-btn:active:not(:disabled) {
+  background: var(--karli-chrome-active);
+}
+
+.karli-voice-btn:focus-visible {
+  outline: 2px solid var(--karli-brand-ring);
+  outline-offset: 1px;
+}
+
+.karli-voice-btn:disabled {
+  color: var(--karli-text-subtle);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.karli-voice-btn[data-listening="true"] {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.28);
+  color: var(--karli-status-danger);
+}
+
+.karli-voice-btn[data-listening="true"]:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.18);
+  color: var(--karli-status-danger);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .karli-voice-btn[data-listening="true"] {
+    background: rgba(250, 71, 88, 0.16);
+    border-color: rgba(250, 71, 88, 0.34);
+  }
+  :root:not([data-theme="light"]) .karli-voice-btn[data-listening="true"]:hover:not(:disabled) {
+    background: rgba(250, 71, 88, 0.22);
+  }
+}
+
+:root[data-theme="dark"] .karli-voice-btn[data-listening="true"] {
+  background: rgba(250, 71, 88, 0.16);
+  border-color: rgba(250, 71, 88, 0.34);
+}
+
+:root[data-theme="dark"] .karli-voice-btn[data-listening="true"]:hover:not(:disabled) {
+  background: rgba(250, 71, 88, 0.22);
+}
+
+.karli-voice-btn-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--karli-status-danger);
+  animation: karli-voice-pulse 1.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes karli-voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Live Voice Interim Status Pill
+   --------------------------------------------------------------------------- */
+
+.karli-voice-interim-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border-radius: var(--karli-radius-pill);
+  border: 1px solid var(--karli-border);
+  background: var(--karli-surface-solid);
+  color: var(--karli-text-muted);
+  font-family: var(--karli-font-sans);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.karli-voice-interim-pill[data-state="error"] {
+  border-color: rgba(220, 38, 38, 0.28);
+  color: var(--karli-status-danger);
+}
+
+.karli-voice-interim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--karli-status-danger);
+  flex-shrink: 0;
+  animation: karli-voice-pulse 1.2s ease-in-out infinite;
+}
+
+.karli-voice-interim-pill[data-state="error"] .karli-voice-interim-dot {
+  animation: none;
+}
+
+.karli-voice-interim-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.karli-voice-interim-stop {
+  margin-left: 2px;
+  padding: 2px 8px;
+  border-radius: var(--karli-radius-pill);
+  border: 1px solid var(--karli-border-strong);
+  background: var(--karli-surface-subtle);
+  color: var(--karli-text);
+  font-family: var(--karli-font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease;
+}
+
+.karli-voice-interim-stop:hover {
+  background: var(--karli-surface-hover);
+}
+
+/* ---------------------------------------------------------------------------
+   Inline Media Stack (Images, Videos, Audio, File Chips inside Chat Bubbles)
+   --------------------------------------------------------------------------- */
+
+.karli-media-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+  max-width: 100%;
+}
+
+.karli-media-stack:last-child {
+  margin-bottom: 0;
+}
+
+.karli-media-stack .karli-bubble-attachments {
+  margin-bottom: 0;
+}
+
+.karli-media-stack[data-variant="karli"] .karli-bubble-attachment-pill {
+  background: var(--karli-surface-subtle);
+  border: 1px solid var(--karli-border);
+  color: var(--karli-text);
+}
+
+.karli-media-image-btn {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--karli-border);
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--karli-surface-subtle);
+  cursor: zoom-in;
+  max-width: 320px;
+  width: fit-content;
+  line-height: 0;
+  transition: border-color 140ms ease, opacity 140ms ease;
+}
+
+.karli-media-image-btn:hover {
+  border-color: var(--karli-border-strong);
+  opacity: 0.96;
+}
+
+.karli-media-image-btn:focus-visible {
+  outline: 2px solid var(--karli-brand-ring);
+  outline-offset: 2px;
+}
+
+.karli-media-image {
+  display: block;
+  max-width: 320px;
+  max-height: 280px;
+  width: auto;
+  height: auto;
+  border-radius: 21px;
+  object-fit: cover;
+}
+
+.karli-media-video {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  max-height: 300px;
+  border-radius: 22px;
+  border: 1px solid var(--karli-border);
+  background: #0d0d0e;
+  overflow: hidden;
+}
+
+.karli-media-audio-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(300px, 100%);
+  padding: 9px 12px 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+}
+
+.karli-media-stack[data-variant="karli"] .karli-media-audio-card {
+  border-color: var(--karli-border);
+  background: var(--karli-surface-solid);
+  color: var(--karli-text);
+}
+
+.karli-media-audio-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.karli-media-audio-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.karli-media-audio {
+  display: block;
+  width: 100%;
+  height: 32px;
+  border-radius: 9999px;
+}
+
+/* ---------------------------------------------------------------------------
+   Image Lightbox Modal (Flat Muse Dialog over Dim Scrim)
+   --------------------------------------------------------------------------- */
+
+.karli-media-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 12, 14, 0.72);
+}
+
+.karli-media-lightbox {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(92vw, 1080px);
+  max-height: 90vh;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--karli-border-strong);
+  background: var(--karli-surface-solid);
+  color: var(--karli-text);
+  box-shadow: none;
+  outline: none;
+}
+
+.karli-media-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.karli-media-lightbox-title {
+  margin: 0;
+  font-family: var(--karli-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--karli-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.karli-media-lightbox-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.karli-media-lightbox-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--karli-border);
+  background: var(--karli-surface-subtle);
+  color: var(--karli-icon);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.karli-media-lightbox-btn:hover {
+  background: var(--karli-chrome-hover);
+  color: var(--karli-icon-hover);
+}
+
+.karli-media-lightbox-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--karli-bg);
+}
+
+.karli-media-lightbox-img {
+  display: block;
+  max-width: min(88vw, 1040px);
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .karli-voice-btn-dot,
+  .karli-voice-interim-dot {
+    animation: none;
+  }
+}

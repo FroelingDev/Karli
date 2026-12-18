@@ -171,6 +171,15 @@ export interface KarliMcpBridge {
     category?: string;
     usernameHint?: string;
   }): Promise<{ ok: boolean; status: string; name: string }>;
+  requestApproval?(params: {
+    action: string;
+    title: string;
+    description: string;
+    target?: string;
+    risk?: "low" | "medium" | "high";
+    category?: "communication" | "purchase" | "destructive" | "external" | "system";
+    details?: Record<string, string>;
+  }): Promise<{ approved: boolean; status: string; approvalId?: string }>;
   pluginList(): Promise<{ plugins: Array<Record<string, unknown>> }>;
   skillList(): Promise<{
     skills: Array<{
@@ -920,6 +929,47 @@ export const KARLI_MCP_TOOLS = [
     },
   },
   {
+    name: "karli_request_approval",
+    description:
+      "Sentinel approval gate: pause and show an inline Approve / Deny permission card in chat (and Inspector Approvals) before executing a risky or irreversible external action such as sending an email/iMessage/Slack post, making a purchase, deleting data, or mutating an external system. Wait for the user's decision before proceeding.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          description: "Short machine identifier (e.g. 'send_imessage', 'send_email', 'delete_file', 'purchase').",
+        },
+        title: {
+          type: "string",
+          description: "Clear concise title shown on the approval card (e.g. 'Send email to Alex').",
+        },
+        description: {
+          type: "string",
+          description: "Plain-English summary of exactly what will happen if approved.",
+        },
+        target: {
+          type: "string",
+          description: "Optional recipient, URL, repo, or resource target.",
+        },
+        risk: {
+          type: "string",
+          enum: ["low", "medium", "high"],
+          description: "Risk level (default 'medium'; use 'high' for purchases, deletes, or public posts).",
+        },
+        category: {
+          type: "string",
+          enum: ["communication", "purchase", "destructive", "external", "system"],
+        },
+        details: {
+          type: "object",
+          additionalProperties: { type: "string" },
+          description: "Optional key-value summary shown in the card (e.g. { To: 'alex@acme.com', Subject: 'Q1 Update' }).",
+        },
+      },
+      required: ["action", "title", "description"],
+    },
+  },
+  {
     name: "karli_plugin_list",
     description: "List all installed MCP plugin connectors (Composio, Notion, Linear, GitHub, etc.) and their enabled status.",
     inputSchema: {
@@ -1485,6 +1535,51 @@ export function createKarliMcpServer(bridge: KarliMcpBridge): Server {
           category: typeof args.category === "string" ? args.category : undefined,
           usernameHint:
             typeof args.username_hint === "string" ? args.username_hint : undefined,
+        });
+        return { content: [{ type: "text", text: JSON.stringify(res) }] };
+      }
+
+      case "karli_request_approval": {
+        if (!bridge.requestApproval) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  approved: false,
+                  status: "unavailable",
+                }),
+              },
+            ],
+          };
+        }
+        const rawDetails =
+          args.details && typeof args.details === "object"
+            ? Object.fromEntries(
+                Object.entries(args.details as Record<string, unknown>).map(([k, v]) => [
+                  k,
+                  String(v ?? ""),
+                ]),
+              )
+            : undefined;
+        const res = await bridge.requestApproval({
+          action: String(args.action ?? ""),
+          title: String(args.title ?? ""),
+          description: String(args.description ?? ""),
+          target: typeof args.target === "string" ? args.target : undefined,
+          risk:
+            args.risk === "low" || args.risk === "medium" || args.risk === "high"
+              ? args.risk
+              : undefined,
+          category:
+            args.category === "communication" ||
+            args.category === "purchase" ||
+            args.category === "destructive" ||
+            args.category === "external" ||
+            args.category === "system"
+              ? args.category
+              : undefined,
+          details: rawDetails,
         });
         return { content: [{ type: "text", text: JSON.stringify(res) }] };
       }

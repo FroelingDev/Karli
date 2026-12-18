@@ -62,8 +62,14 @@ async function runCli(): Promise<void> {
     loadEnvFileIfExists(candidate);
   }
 
-  const port = process.env.KARLI_PORT ? Number(process.env.KARLI_PORT) : 4821;
-  const host = process.env.KARLI_HOST?.trim() || "127.0.0.1";
+  const port = process.env.KARLI_PORT
+    ? Number(process.env.KARLI_PORT)
+    : process.env.PORT
+      ? Number(process.env.PORT)
+      : 4821;
+  const host =
+    process.env.KARLI_HOST?.trim() ||
+    (process.env.RAILWAY_ENVIRONMENT || process.env.PORT ? "0.0.0.0" : "127.0.0.1");
   const authToken = process.env.KARLI_DAEMON_TOKEN?.trim() || undefined;
   const entryPath = fileURLToPath(import.meta.url);
 
