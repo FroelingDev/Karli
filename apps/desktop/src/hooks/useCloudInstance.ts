@@ -5,6 +5,7 @@ export interface KarliRuntimeConfig {
   supabaseUrl?: string | null;
   supabaseAnonKey?: string | null;
   cloudUrl?: string | null;
+  defaultDaemonUrl?: string | null;
 }
 
 declare global {

@@ -389,4 +389,48 @@ describe("createKarliCloudServer", () => {
     const afterDel = await fetch(`${ctx.baseUrl}/api/cloud/instance`, { headers: authHeaders });
     expect(await afterDel.json()).toEqual({ instance: null });
   });
+
+  it("serves video assets with video/mp4 MIME type, Range support, and optional defaultDaemonUrl", async () => {
+    const webDistDir = mkdtempSync(path.join(tmpdir(), "karli-cloud-media-"));
+    writeFileSync(
+      path.join(webDistDir, "index.html"),
+      "<!doctype html><html><head></head><body>ok</body></html>",
+    );
+    writeFileSync(path.join(webDistDir, "clip.mp4"), Buffer.from("0123456789abcdef"));
+    cleanups.push(() => rmSync(webDistDir, { recursive: true, force: true }));
+
+    const server = createKarliCloudServer({
+      store: null,
+      railway: null,
+      railwayProjectId: "",
+      railwayEnvironmentId: "",
+      defaultDaemonUrl: "https://karli-daemon.up.railway.app/",
+      webDistDir,
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    cleanups.push(
+      () =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        }),
+    );
+
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const cfgResp = await fetch(`${baseUrl}/api/cloud/config`);
+    expect(await cfgResp.json()).toEqual({
+      cloudEnabled: false,
+      supabaseUrl: null,
+      supabaseAnonKey: null,
+      defaultDaemonUrl: "https://karli-daemon.up.railway.app",
+    });
+
+    const rangeResp = await fetch(`${baseUrl}/clip.mp4`, {
+      headers: { Range: "bytes=0-3" },
+    });
+    expect(rangeResp.status).toBe(206);
+    expect(rangeResp.headers.get("content-type")).toBe("video/mp4");
+    expect(rangeResp.headers.get("content-range")).toBe("bytes 0-3/16");
+    expect(await rangeResp.text()).toBe("0123");
+  });
 });

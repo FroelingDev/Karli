@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import {
@@ -22,6 +22,8 @@ export interface KarliCloudServerConfig {
   railwayEnvironmentId: string;
   supabaseUrl?: string;
   supabaseAnonKey?: string;
+  /** Optional default self-hosted daemon URL pre-filled in web UI when Supabase auth isn't active. */
+  defaultDaemonUrl?: string;
   /** Optional directory containing built `@karli/desktop` web assets (`index.html`, `assets/*`). */
   webDistDir?: string;
   /** Optional managed AI/integration env vars forwarded to newly provisioned user daemons. */
@@ -48,6 +50,11 @@ const MIME_TYPES: Record<string, string> = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
   ".map": "application/json; charset=utf-8",
 };
 
@@ -97,6 +104,7 @@ function injectRuntimeConfig(
     cloudEnabled: boolean;
     supabaseUrl: string | null;
     supabaseAnonKey: string | null;
+    defaultDaemonUrl?: string;
   },
 ): string {
   const safeJson = JSON.stringify(config).replace(/</g, "\\u003c");
@@ -122,6 +130,9 @@ export function createKarliCloudServer(config: KarliCloudServerConfig): http.Ser
     cloudEnabled: cloudProvisioningReady,
     supabaseUrl: config.supabaseUrl || null,
     supabaseAnonKey: config.supabaseAnonKey || null,
+    ...(config.defaultDaemonUrl?.trim()
+      ? { defaultDaemonUrl: config.defaultDaemonUrl.trim().replace(/\/+$/, "") }
+      : {}),
   };
 
   async function requireAuth(req: IncomingMessage, res: ServerResponse) {
@@ -213,7 +224,7 @@ export function createKarliCloudServer(config: KarliCloudServerConfig): http.Ser
     }
   }
 
-  function tryServeStatic(reqPath: string, res: ServerResponse): boolean {
+  function tryServeStatic(req: IncomingMessage, reqPath: string, res: ServerResponse): boolean {
     if (!resolvedWebDir) return false;
 
     const cleanPath = decodeURIComponent(reqPath.split("?")[0] || "/");
@@ -248,18 +259,52 @@ export function createKarliCloudServer(config: KarliCloudServerConfig): http.Ser
         "Content-Type": contentType,
         "Cache-Control": "no-cache",
       });
-      res.end(html);
+      res.end(req.method?.toUpperCase() === "HEAD" ? undefined : html);
       return true;
     }
 
     const isHashedAsset = relPath.startsWith("assets/");
+    const cacheControl = isHashedAsset
+      ? "public, max-age=31536000, immutable"
+      : "public, max-age=300";
+    const fileSize = statSync(targetFile).size;
+    const rangeHeader = req.headers.range;
+
+    if (rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader)) {
+      const [startRaw, endRaw] = rangeHeader.replace(/^bytes=/, "").split("-");
+      const start = startRaw ? Number.parseInt(startRaw, 10) : 0;
+      const end = endRaw ? Math.min(Number.parseInt(endRaw, 10), fileSize - 1) : fileSize - 1;
+      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= fileSize) {
+        res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+        res.end();
+        return true;
+      }
+      res.writeHead(206, {
+        "Content-Type": contentType,
+        "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(end - start + 1),
+        "Cache-Control": cacheControl,
+      });
+      if (req.method?.toUpperCase() === "HEAD") {
+        res.end();
+      } else {
+        createReadStream(targetFile, { start, end }).pipe(res);
+      }
+      return true;
+    }
+
     res.writeHead(200, {
       "Content-Type": contentType,
-      "Cache-Control": isHashedAsset
-        ? "public, max-age=31536000, immutable"
-        : "public, max-age=300",
+      "Content-Length": String(fileSize),
+      "Accept-Ranges": "bytes",
+      "Cache-Control": cacheControl,
     });
-    res.end(readFileSync(targetFile));
+    if (req.method?.toUpperCase() === "HEAD") {
+      res.end();
+    } else {
+      createReadStream(targetFile).pipe(res);
+    }
     return true;
   }
 
@@ -366,7 +411,7 @@ export function createKarliCloudServer(config: KarliCloudServerConfig): http.Ser
       }
 
       if (method === "GET" || method === "HEAD") {
-        if (tryServeStatic(pathname, res)) {
+        if (tryServeStatic(req, pathname, res)) {
           return;
         }
       }

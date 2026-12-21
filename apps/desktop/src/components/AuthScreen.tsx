@@ -41,7 +41,15 @@ export function AuthScreen({
   onContinueLocal,
   onConnectSelfHosted,
 }: AuthScreenProps): React.ReactElement {
-  const [view, setView] = React.useState<AuthView>("signin");
+  const runtimeDefaultDaemonUrl =
+    typeof window !== "undefined"
+      ? (window.__KARLI_RUNTIME_CONFIG__?.defaultDaemonUrl?.trim() ?? "")
+      : "";
+  const [view, setView] = React.useState<AuthView>(() =>
+    !auth.configured && runtimeDefaultDaemonUrl && onConnectSelfHosted
+      ? "self-host"
+      : "signin",
+  );
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -51,7 +59,7 @@ export function AuthScreen({
   const [info, setInfo] = React.useState<string | null>(null);
 
   // Self-hosted server fields (Railway / VPS)
-  const [selfHostUrl, setSelfHostUrl] = React.useState("");
+  const [selfHostUrl, setSelfHostUrl] = React.useState(runtimeDefaultDaemonUrl);
   const [selfHostToken, setSelfHostToken] = React.useState("");
 
   // Fallback setup fields shown only if VITE_SUPABASE_* env vars are absent

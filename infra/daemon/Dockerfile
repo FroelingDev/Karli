@@ -15,7 +15,7 @@ FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV KARLI_HOST=0.0.0.0
-ENV KARLI_PORT=4821
+ENV PORT=4821
 ENV KARLI_DATA_DIR=/data
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -34,4 +34,4 @@ EXPOSE 4821
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD sh -c 'curl -fsS "http://127.0.0.1:${KARLI_PORT:-${PORT:-4821}}/health" || exit 1'
 
-CMD ["node", "apps/daemon/dist/index.js"]
+CMD ["node", "--no-warnings", "apps/daemon/dist/index.js"]

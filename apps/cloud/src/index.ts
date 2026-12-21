@@ -61,6 +61,7 @@ const daemonBranch = (process.env.KARLI_RAILWAY_DAEMON_BRANCH || "main").trim();
 const daemonDockerfilePath = (
   process.env.KARLI_RAILWAY_DAEMON_DOCKERFILE || "infra/daemon/Dockerfile"
 ).trim();
+const defaultDaemonUrl = (process.env.KARLI_DEFAULT_DAEMON_URL || "").trim() || undefined;
 
 const store =
   supabaseUrl && supabaseAnonKey && supabaseServiceRoleKey
@@ -93,6 +94,7 @@ const server = createKarliCloudServer({
   railwayEnvironmentId,
   supabaseUrl,
   supabaseAnonKey,
+  defaultDaemonUrl,
   webDistDir,
   managedDaemonEnv: collectManagedDaemonEnv(process.env),
   corsOrigin: process.env.KARLI_CLOUD_CORS_ORIGIN || "*",
