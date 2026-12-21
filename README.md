@@ -5,7 +5,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-111112?labelColor=111112&style=for-the-badge&color=3178C6&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Electron + Expo](https://img.shields.io/badge/Desktop_%26_Mobile-Electron_%2B_Expo-111112?labelColor=111112&style=for-the-badge&color=6366F1)](./apps/desktop)
 
-![Karli — Your persistent, local-first AI agent workspace](./docs/screenshots/readme-hero.png)
+![Karli Desktop — Dual-layer icon rail, Main Chat with inline live artifact previews, and Karli Inspector (Soul & Memory)](./docs/screenshots/readme-hero.png)
 
 Karli is an open-source, local-first, BYO-subscription AI agent workspace and companion.
 
@@ -32,6 +32,26 @@ It is an open-source alternative to **Meta Muse**, **Grok Bot**, **Claude Duet**
 <tr>
 <td width="50%" valign="top">
 
+### Native interactive studios with inline Karli
+
+Edit **Docs, Slides, Sheets, Design, Data Dashboards, Whiteboards, Video Projects, and Interactive Apps** full-canvas or side-by-side in split view — with presentation mode, spatial comments, share links, and an inline Karli bar right inside the studio.
+
+<img src="./docs/screenshots/studio-split.png" alt="Karli Slides Studio showing slide filmstrip, Present mode, Share controls, and inline Ask Karli composer" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### Spaces & 8 native artifact studios
+
+Browse every artifact and collaborative space from a dedicated full-canvas **Spaces & Artifacts** library with instant 8-studio creation, visual previews, and category filters.
+
+<img src="./docs/screenshots/artifacts.png" alt="Karli Spaces and Artifacts full-canvas library showcasing Docs, Slides, Sheets, Design, Data, Whiteboard, Video Editing, and App" width="100%">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 ### A dedicated computer with private sign-in
 
 Give Karli a full Linux desktop VM with live noVNC, native macOS automation via `agent-desktop` / `agent-browser`, or a local workspace sandbox. Watch it work, click **Take Control** inline in chat to log into private sites, and hand control back without ever exposing passwords.
@@ -41,31 +61,31 @@ Give Karli a full Linux desktop VM with live noVNC, native macOS automation via 
 </td>
 <td width="50%" valign="top">
 
-### 8 native interactive studios
+### Sleep-safe routines & proactive check-ins
 
-Karli builds live **Docs, Slides, Sheets, Design, Data Dashboards, Whiteboards, Video Projects, and Interactive Apps** you can edit collaboratively, comment on, share by link, or open side-by-side in split view.
+Schedule recurring briefs, release checks, or weekly reviews from the full-canvas **Scheduled tasks** workspace. Karli's detached host daemon catches up after sleep, applies your saved failover chain, and messages you only when something needs attention.
 
-<img src="./docs/screenshots/artifacts.png" alt="Karli Artifacts Studio showcasing Docs, Slides, Sheets, Design, Data, Whiteboard, Video Editing, and App" width="100%">
+<img src="./docs/screenshots/routines.png" alt="Scheduled Tasks full-canvas workspace in Karli showing active and paused routines" width="100%">
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-### Sleep-safe routines & proactive check-ins
-
-Schedule recurring briefs, reviews, or workspace checks. Karli's detached host daemon runs in the background, catches up after sleep, applies your saved model failover chain, and messages you proactively only when something needs attention.
-
-<img src="./docs/screenshots/routines.png" alt="Scheduled Tasks and built-in routine templates in Karli" width="100%">
-
-</td>
-<td width="50%" valign="top">
-
 ### Connected apps, macOS access & custom MCP
 
 Connect GitHub, Linear, Notion, Slack, Google Workspace, Cloudflare, Datadog, native macOS apps (Messages, Mail, Notes, Reminders, Calendar), and custom MCP servers — with Composio and `agent-desktop` built right into the runtime.
 
-<img src="./docs/screenshots/integrations.png" alt="Connect Apps catalog showing developer tools, macOS integrations, and Custom MCP" width="100%">
+<img src="./docs/screenshots/integrations.png" alt="Connect Apps full-canvas catalog showing developer tools, built-in macOS integrations, and Custom MCP" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### BYO subscriptions & automatic model failover
+
+Bring Claude Code, Antigravity / Gemini CLI, Codex CLI, OpenCode, Ollama, or API keys — and configure a **Primary → Secondary → Tertiary** automatic failover chain right in Settings.
+
+<img src="./docs/screenshots/models.png" alt="Karli Settings AI Model Routing showing Primary, Secondary, and Tertiary automatic failover" width="100%">
 
 </td>
 </tr>
